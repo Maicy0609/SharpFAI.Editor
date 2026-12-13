@@ -1,6 +1,6 @@
 # SharpFAI Editor 使用手册与功能介绍
 
-适用版本 **1.1.5**。SharpFAI Editor 是《冰与火之舞》（ADOFAI）的非官方谱面编辑器，可用于铺设轨道、编辑事件与装饰、校对节奏，以及预览、试玩和导出谱面视频。同一程序也能以 SharpFAI Player 模式独立播放和渲染。
+适用版本 **1.1.6**。SharpFAI Editor 是《冰与火之舞》（ADOFAI）的非官方谱面编辑器，可用于铺设轨道、编辑事件与装饰、校对节奏，以及预览、试玩和导出谱面视频。同一程序也能以 SharpFAI Player 模式独立播放和渲染。
 
 - [下载与第一次制作](#下载与第一次制作)
 - [Android 客户端](#android-客户端)
@@ -18,15 +18,15 @@
 
 ## 下载与第一次制作
 
-发布版自带 .NET 运行时，桌面版需要支持 **OpenGL 4.1** 的图形环境，Android 版需要 OpenGL ES 3.0 和 Android 7.0 或更高版本。选择和系统架构一致的文件。 [GitHub Release v1.1.5](https://github.com/adofaiex/SharpFAI.Editor/releases/tag/v1.1.5)
+发布版自带 .NET 运行时，桌面版需要支持 **OpenGL 4.1** 的图形环境，Android 版需要 OpenGL ES 3.0 和 Android 7.0 或更高版本。选择和系统架构一致的文件。 [GitHub Release v1.1.6](https://github.com/adofaiex/SharpFAI.Editor/releases/tag/v1.1.6)
 
 | 平台 | 下载文件 | 启动方式 |
 | --- | --- | --- |
-| Windows x64 | `SharpFAI.Editor-win-x64-1.1.5.exe` | 双击，或从 PowerShell 启动 |
-| Linux x64 | `SharpFAI.Editor-linux-x64-1.1.5` | 执行 `chmod +x SharpFAI.Editor-linux-x64-1.1.5`，再执行 `./SharpFAI.Editor-linux-x64-1.1.5` |
-| macOS Intel | `SharpFAI.Editor-osx-x64-1.1.5` | 在终端用 `chmod +x` 授予执行权限，再用 `./文件名` 启动 |
-| macOS Apple Silicon | `SharpFAI.Editor-osx-arm64-1.1.5` | 同上，选择 arm64 版本 |
-| Android arm64 | `SharpFAI.Editor-android-arm64-1.1.5.apk` | 允许当前来源安装后点击 APK 安装 |
+| Windows x64 | `SharpFAI.Editor-win-x64-1.1.6.exe` | 双击，或从 PowerShell 启动 |
+| Linux x64 | `SharpFAI.Editor-linux-x64-1.1.6` | 执行 `chmod +x SharpFAI.Editor-linux-x64-1.1.6`，再执行 `./SharpFAI.Editor-linux-x64-1.1.6` |
+| macOS Intel | `SharpFAI.Editor-osx-x64-1.1.6` | 在终端用 `chmod +x` 授予执行权限，再用 `./文件名` 启动 |
+| macOS Apple Silicon | `SharpFAI.Editor-osx-arm64-1.1.6` | 同上，选择 arm64 版本 |
+| Android arm64 | `SharpFAI.Editor-android-arm64-1.1.6.apk` | 允许当前来源安装后点击 APK 安装 |
 
 使用多平台 ZIP 时，先解压到可写目录，再启动其中对应平台的文件。若使用文件夹版预览构建，运行目录内的可执行文件，随附的 DLL 和资源需要与程序一起保留。源码编译及原版素材准备见 [构建指南](build.md)。
 
@@ -34,7 +34,9 @@
 
 Android 版与桌面编辑器共用菜单、面板、谱面画布和分轨编辑逻辑，并提供触摸与软键盘输入。
 
-1. 从 GitHub Release 下载 `SharpFAI.Editor-android-arm64-1.1.5.apk`。
+**从旧版迁移**时，请先保存并备份谱面和素材。自 1.1.6 起，包名由 `com.sharpfai.editor` 改为 `cn.starray.sharpfai`。Android 会将新版安装为独立应用。请先在新版中授权存储访问并确认谱面和素材能正常打开，再按需卸载旧版。
+
+1. 从 GitHub Release 下载 `SharpFAI.Editor-android-arm64-1.1.6.apk`。
 2. 首次安装时允许文件管理器或浏览器“安装未知应用”，然后打开 APK。
 3. 首次启动时允许 SharpFAI 访问共享存储。文件对话框默认进入 `/storage/emulated/0/SharpFAI`。
 4. 单指用于选择、拖动和铺砖；可拖动分轨窗口边缘调整大小，双指可缩放谱面画布、时间轴和性能波形。
@@ -89,7 +91,7 @@ ZIP 会解压到原压缩包旁边以无后缀文件名命名的文件夹，例�
 
 ### 铺砖、定位与选区
 
-- 单击砖块进行选择，按住 `Shift` 再点另一块可选中连续范围。也可用 `←`、`→` 移动选择，配合 `Shift` 扩选。叠在同一位置的砖块可通过连续点击轮换。
+- 单击砖块进行选择，按住 `Shift` 再点另一块可选中连续范围。也可用 `←`、`→` 移动选择，配合 `Shift` 扩选。在主轨或分轨中按 `Ctrl+Shift+←` 或 `Ctrl+Shift+→` 可将选区扩展至开头或结尾，并保持当前视角。叠在同一位置的砖块可通过连续点击轮换。
 - 滚轮或 `-`、`=` 缩放画布，拖动画布空白处平移。使用画布的居中按钮、`Home`、`End` 或 `Alt+;` 定位。
 - 常用方向键为 `Q W E`、`A D`、`Z S C`。其中 `D` 向右，`W` 向上，`A` 向左，`S` 向下。画布的方向引导也会标出可用方向。
 - `Tab` 添加中旋，`Shift+Space` 添加整圈，`F5`、`F7` 生成对应边数的多边形。需要精确角度时，可开启画布工具栏的「角度」并输入数值。也可按住右键查看铺砖方向，再按住 `Shift` 自由定角度，保持右键按下时点左键落砖。
@@ -340,16 +342,16 @@ ZIP 会解压到原压缩包旁边以无后缀文件名命名的文件夹，例�
 .\SharpFAI.Editor-win-x64-latest.exe --open "D:\Charts\谱面包.zip" --language zh-Hans --no-audio --no-mods
 
 # 启动独立播放器
-.\SharpFAI.Editor-win-x64-1.1.5.exe --player --open ".\chart\level.adofai"
+.\SharpFAI.Editor-win-x64-1.1.6.exe --player --open ".\chart\level.adofai"
 
 # 保存第 12.5 秒的画面
-.\SharpFAI.Editor-win-x64-1.1.5.exe --player --open ".\chart\level.adofai" --shot ".\sample.png" --time 12.5
+.\SharpFAI.Editor-win-x64-1.1.6.exe --player --open ".\chart\level.adofai" --shot ".\sample.png" --time 12.5
 
 # 以 1080p60 导出视频
-.\SharpFAI.Editor-win-x64-1.1.5.exe --player --open ".\chart\level.adofai" --video ".\level.mp4" --size 1920x1080 --fps 60
+.\SharpFAI.Editor-win-x64-1.1.6.exe --player --open ".\chart\level.adofai" --video ".\level.mp4" --size 1920x1080 --fps 60
 
 # 查看播放器参数
-.\SharpFAI.Editor-win-x64-1.1.5.exe --player --help
+.\SharpFAI.Editor-win-x64-1.1.6.exe --player --help
 ```
 
 播放器内，自动模式可用空格或 `P` 播放暂停，`R` 回到开头，`M` 进入手打，进行手打时可用 `Esc` 退出手打。独立播放器也遵循「允许空格暂停播放」设置：关闭后，播放中的空格交给谱面，在手打时可作为打击键。命令行可用 `--select` 为截图定位砖块，用 `--software-encoding` 软件编码，用 `--keep-frames` 保留视频帧，用 `--no-audio` 排查音频设备初始化问题。
