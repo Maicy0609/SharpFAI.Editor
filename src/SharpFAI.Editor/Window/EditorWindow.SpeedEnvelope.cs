@@ -1,8 +1,10 @@
 using ImGui4NET;
+using OpenTK.Mathematics;
 using SharpFAI.Editor.Chart;
 using SharpFAI.Editor.FreqTrack;
 using SharpFAI.Editor.Presentation;
 using SharpFAI.Editor.Widgets;
+using SharpFAI.Player.Engine;
 
 namespace SharpFAI.Editor;
 
@@ -17,32 +19,47 @@ internal sealed unsafe partial class EditorWindow
     private float _speedGraphMax;
     private string? _speedError;
 
-    private void DrawSpeedContext(EditorDocument document, (int First, int Last) range, int hit)
+    private void DrawCanvasSpeedContext(EditorDocument document, (int First, int Last) range,
+        LevelRenderer renderer, Vector2 cursor)
     {
-        if (_playbackView != PlaybackView.Edit || _pathLocked || range.First >= range.Last) return;
-        ImGui.PushID(document.IsBranchDocument ? "branch-speed" : "main-speed");
-        if (hit >= range.First && hit <= range.Last) ImGui.OpenPopup("speed-context");
-        if (ImGui.BeginPopup("speed-context") != 0)
+        if (_playbackView != PlaybackView.Edit || _startPlayback || _playback?.IsPlaying == true ||
+            renderer.IsPlaying || _pathLocked || range.First >= range.Last) return;
+
+        string popup = document.IsBranchDocument ? "##branch-speed-context" : "##main-speed-context";
+        if (ImGui.GetIO()->KeyShift == 0 && ImGui.IsItemClicked((int)ImGuiMouseButton.ImGuiMouseButton_Right) != 0)
         {
-            bool valid = range.First >= (document.IsBranchDocument ? 0 : 1);
-            bool conflict = document.HasSpeedCurveConflict(range.First, range.Last);
-            if (ImGui.MenuItem(L.IsChinese ? "添加 / 编辑变速包络…" : "Add / edit speed envelope…",
-                    null, 0, (byte)(valid && !conflict ? 1 : 0)) != 0)
-            {
-                _speedDocument = document;
-                _speedVersion = document.ChangeVersion;
-                _speedCurve = document.FindSpeedCurve(range.First, range.Last) ?? new(range.First, range.Last,
-                    [new(0, document.BpmAt(range.First)), new(1, document.BpmAt(range.Last))]);
-                _speedGraphMax = (float)_speedCurve.Points.Max(p => p.Bpm) * 1.25f;
-                _speedDrag = _speedBendDrag = -1;
-                _speedError = null;
-                _openSpeedEnvelope = true;
-            }
-            if (!valid) ImGui.TextUnformatted(L.IsChinese ? "主轨选区请从第 1 块砖开始。" : "Start the main-track selection at tile 1 or later.");
-            if (conflict) ImGui.TextUnformatted(L.IsChinese ? "选区已有变速事件，请先清除。" : "Clear existing speed events in this selection first.");
-            ImGui.EndPopup();
+            int hit = renderer.PickFloor(cursor);
+            if (hit >= range.First && hit <= range.Last) ImGui.OpenPopup(popup);
         }
-        ImGui.PopID();
+        if (ImGui.BeginPopup(popup) == 0) return;
+        DrawSpeedEnvelopeItem(document, range);
+        ImGui.EndPopup();
+    }
+
+    private void DrawSpeedEnvelopeItem(EditorDocument document, (int First, int Last) range)
+    {
+        bool branch = document.IsBranchDocument;
+        bool enough = range.First < range.Last && range.Last <= document.LastFloor;
+        if (branch && !enough) return;
+        bool valid = enough && range.First >= (branch ? 0 : 1);
+        bool conflict = valid && document.HasSpeedCurveConflict(range.First, range.Last);
+        string label = L.IsChinese ? "添加 / 编辑变速包络…" : "Add / edit speed envelope…";
+        if (branch) label = (L.IsChinese ? "分轨：" : "Branch: ") + label;
+        if (ImGui.MenuItem(label, null, 0, (byte)(valid && !conflict ? 1 : 0)) != 0)
+        {
+            if (_playbackView != PlaybackView.Edit) SwitchPlaybackView(PlaybackView.Edit);
+            _speedDocument = document;
+            _speedVersion = document.ChangeVersion;
+            _speedCurve = document.FindSpeedCurve(range.First, range.Last) ?? new(range.First, range.Last,
+                [new(0, document.BpmAt(range.First)), new(1, document.BpmAt(range.Last))]);
+            _speedGraphMax = (float)_speedCurve.Points.Max(p => p.Bpm) * 1.25f;
+            _speedDrag = _speedBendDrag = -1;
+            _speedError = null;
+            _openSpeedEnvelope = true;
+        }
+        if (!enough) ImGui.TextUnformatted(L.IsChinese ? "A–B 需包含至少两块砖。" : "Include at least two tiles in A–B.");
+        else if (!valid) ImGui.TextUnformatted(L.IsChinese ? "主轨选区请从第 1 块砖开始。" : "Start the main-track selection at tile 1 or later.");
+        else if (conflict) ImGui.TextUnformatted(L.IsChinese ? "选区已有变速事件，请先清除。" : "Clear existing speed events in this selection first.");
     }
 
     private void DrawSpeedEnvelope()

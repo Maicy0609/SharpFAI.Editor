@@ -16,6 +16,12 @@ internal static class TimelineFloorTimes
         return first;
     }
 
+    public static (int First, int Last) InRange(ReadOnlySpan<double> entries, double start, double end)
+    {
+        int first = LowerBound(entries, start);
+        return (first, LowerBound(entries, end, first) - 1);
+    }
+
     public static int Nearest(ReadOnlySpan<double> entries, double time, double tolerance, int selected)
     {
         if (entries.IsEmpty)

@@ -82,6 +82,36 @@ public sealed class FreqTrackTests
     }
 
     [Test]
+    public void BpmFollowsFloorAndOffsetOrderEvenWhenOlderChangesWereAppendedLast()
+    {
+        var root = BranchCompositionTests.MainChart();
+        root["actions"] = JArray.Parse("""
+            [
+                {"floor":3,"eventType":"SetSpeed","speedType":"Bpm","beatsPerMinute":1120},
+                {"floor":4,"eventType":"SetSpeed","speedType":"Multiplier","bpmMultiplier":2,"angleOffset":90},
+                {"floor":4,"eventType":"SetSpeed","speedType":"Bpm","beatsPerMinute":300,"angleOffset":0},
+                {"floor":4,"eventType":"SetSpeed","speedType":"Multiplier","bpmMultiplier":1.5,"angleOffset":0},
+                {"floor":1,"eventType":"SetSpeed","speedType":"Bpm","beatsPerMinute":3136},
+                {"floor":2,"eventType":"SetSpeed","speedType":"Multiplier","bpmMultiplier":0.5},
+                {"floor":3,"eventType":"SetSpeed","speedType":"Bpm","beatsPerMinute":999,"active":false}
+            ]
+            """);
+        var document = EditorDocument.FromRoot(null, root);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(document.BpmAt(2), Is.EqualTo(1568));
+            Assert.That(document.BpmAt(3), Is.EqualTo(1120));
+            Assert.That(document.BpmAt(4), Is.EqualTo(900));
+        });
+
+        Assert.That(document.InsertFrequencyTrack(4, [45, 135], 450, null), Is.True);
+        Assert.That(document.BpmAt(4), Is.EqualTo(450));
+        document.Undo();
+        Assert.That(document.BpmAt(4), Is.EqualTo(900));
+    }
+
+    [Test]
     public void EffectiveBpmAccountsForAbsoluteAndMultiplierSetSpeedEvents()
     {
         var document = EditorDocument.FromRoot(null, new JObject

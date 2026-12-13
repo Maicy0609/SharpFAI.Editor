@@ -84,6 +84,33 @@ public sealed class BranchEditingFocusTests
             Assert.That(main.Events(1), Is.Empty);
             Assert.That(branch.LastFloor, Is.EqualTo(1));
 
+            CheckBoundarySelection(main);
+            Frame(branchWindow);
+            CheckBoundarySelection(branch);
+
+            void CheckBoundarySelection(EditorDocument document)
+            {
+                string floor = document.IsBranchDocument ? "_branchFloor" : "_floor";
+                string anchor = document.IsBranchDocument ? "_branchRangeAnchor" : "_rangeAnchor";
+                string focus = document.IsBranchDocument ? "_branchExitFocusFloor" : "_centerEditFloor";
+                int last = document.LastFloor;
+                Press(ImGuiKey.ImGuiKey_LeftArrow, ImGuiKey.ImGuiMod_Ctrl);
+                Assert.That(Get(focus), Is.EqualTo(0));
+                Press(ImGuiKey.ImGuiKey_RightArrow, ImGuiKey.ImGuiMod_Ctrl, ImGuiKey.ImGuiMod_Shift);
+                Assert.That(Get(floor), Is.EqualTo(last));
+                Assert.That(Get(anchor), Is.EqualTo(0));
+                Assert.That(Get(focus), Is.Null);
+                Assert.That(Get("_preserveBranchSelectionView"), Is.EqualTo(document.IsBranchDocument));
+
+                Press(ImGuiKey.ImGuiKey_RightArrow, ImGuiKey.ImGuiMod_Ctrl);
+                Assert.That(Get(focus), Is.EqualTo(last));
+                Assert.That(Get("_preserveBranchSelectionView"), Is.False);
+                Press(ImGuiKey.ImGuiKey_LeftArrow, ImGuiKey.ImGuiMod_Ctrl, ImGuiKey.ImGuiMod_Shift);
+                Assert.That(Get(floor), Is.EqualTo(0));
+                Assert.That(Get(anchor), Is.EqualTo(last));
+                Assert.That(Get(focus), Is.Null);
+            }
+
             void Press(ImGuiKey key, params ImGuiKey[] modifiers)
             {
                 foreach (var modifier in modifiers) ImGuiIO.AddKeyEvent(io, modifier, 1);
@@ -100,6 +127,7 @@ public sealed class BranchEditingFocusTests
         }
 
         void Set(string field, object value) => typeof(EditorWindow).GetField(field, privateInstance)!.SetValue(editor, value);
+        object? Get(string field) => typeof(EditorWindow).GetField(field, privateInstance)!.GetValue(editor);
         static string WindowName(string property) => (string)typeof(EditorWindow).GetProperty(property, privateStatic)!.GetValue(null)!;
         void Call(string method) => typeof(EditorWindow).GetMethod(method, privateInstance)!.Invoke(editor, null);
 

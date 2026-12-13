@@ -372,24 +372,33 @@ internal sealed partial class EditorDocument
         return (IncomingAngle(floor) + 180 + 360) % 360;
     }
 
+    private (int Version, int Floor, double Bpm)? _lastBpm;
+
     internal double BpmAt(int floor)
     {
-        double chartBpm = Settings["bpm"]?.Value<double?>() is > 0 and double bpm ? bpm : 120;
-        double multiplier = 1;
+        // The frequency tool requests the same preview every frame.
+        if (_lastBpm is { } cached && cached.Version == ChangeVersion && cached.Floor == floor)
+            return cached.Bpm;
+
+        double current = Settings["bpm"]?.Value<double?>() is > 0 and double bpm ? bpm : 120;
+        // Edits can append earlier floors. Keep file order only for ties, as playback does.
         foreach (JObject action in _actions.OfType<JObject>()
-                     .Where(item => Type(item) == "SetSpeed" && Floor(item) <= floor && IsActiveFloorEvent(item)))
+                     .Where(item => Type(item) == "SetSpeed" && Floor(item) <= floor && IsActiveFloorEvent(item))
+                     .OrderBy(Floor)
+                     .ThenBy(item => item.Value<double?>("angleOffset") ?? 0))
         {
             string type = action.Value<string>("speedType") ?? "Bpm";
             if (type.Equals("Multiplier", StringComparison.OrdinalIgnoreCase))
             {
-                multiplier *= action["bpmMultiplier"]?.Value<double?>() is > 0 and double factor ? factor : 1;
+                current *= action["bpmMultiplier"]?.Value<double?>() is > 0 and double factor ? factor : 1;
             }
             else if (action["beatsPerMinute"]?.Value<double?>() is > 0 and double absoluteBpm)
             {
-                multiplier = absoluteBpm / chartBpm;
+                current = absoluteBpm;
             }
         }
-        return chartBpm * multiplier;
+        _lastBpm = (ChangeVersion, floor, current);
+        return current;
     }
 
     internal bool InsertFrequencyTrack(int floor, double[] angles, double speedBpm, double? correctionBpm)

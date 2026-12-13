@@ -163,7 +163,7 @@ internal sealed unsafe partial class EditorWindow
         HandleTimelineCameraCurveSelection(renderer, editing);
         if (!_chartTimeline.CameraCurveContextClick)
         {
-            DrawTimelineRangeContext(ready);
+            DrawTimelineRangeContext(ready, canEditMeter, timing.EntryTimes);
             if (ready) _modUi?.DrawContext(SharpFAI.ModApi.MenuSlot.TimelineContext, "###mod-timeline-context");
         }
         DrawTimelineEventSelection(renderer, editing);
@@ -271,16 +271,35 @@ internal sealed unsafe partial class EditorWindow
         _playback?.SetProgressScrubbing(false);
     }
 
-    private void DrawTimelineRangeContext(bool ready)
+    private void DrawTimelineRangeContext(bool ready, bool canEdit, double[] times)
     {
         const string context = "##timeline-range-context";
         if (ready && _chartTimeline.HoveringPlaybackRange && ImGui.GetIO()->KeyShift == 0 &&
             ImGui.IsItemClicked((int)ImGuiMouseButton.ImGuiMouseButton_Right) != 0)
             ImGui.OpenPopup(context, 0);
         if (ImGui.BeginPopup(context, 0) == 0) return;
-        if (!ready) ImGui.CloseCurrentPopup();
-        else if (_chartTimeline.PlaybackRange is { IsValid: true } range && ImGui.MenuItem(L.T("TimelineExportRange")) != 0)
-            OpenVideoRender(range);
+        if (!ready || _chartTimeline.PlaybackRange is not { IsValid: true } range)
+            ImGui.CloseCurrentPopup();
+        else
+        {
+            if (ImGui.MenuItem(L.T("TimelineExportRange")) != 0)
+                OpenVideoRender(range);
+            if (canEdit && !_pathLocked)
+            {
+                var tiles = TimelineFloorTimes.InRange(times, range.Start, range.End);
+                if (_timelineSelectedFloors is { } selected && (uint)selected.Last < (uint)times.Length &&
+                    RangeForTiles(times, selected.First, selected.Last, _timelineDuration) == range)
+                    tiles = selected;
+                DrawSpeedEnvelopeItem(_document, tiles);
+                if (_showBranchCanvas && _branchEditor is { } branch && _branchLoadedVersion == branch.ChangeVersion &&
+                    _branchPlayback is { IsLoading: false, LoadError: null, EditorTiming.EntryTimes: { Length: > 0 } entries } &&
+                    ActiveBranch is { AnchorValid: true } track && (uint)track.AnchorFloor < (uint)times.Length)
+                {
+                    double offset = entries[0] - times[track.AnchorFloor];
+                    DrawSpeedEnvelopeItem(branch, TimelineFloorTimes.InRange(entries, range.Start + offset, range.End + offset));
+                }
+            }
+        }
         ImGui.EndPopup();
     }
 

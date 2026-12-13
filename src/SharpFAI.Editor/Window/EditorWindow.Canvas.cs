@@ -382,8 +382,7 @@ internal sealed unsafe partial class EditorWindow
 
         bool hovered = ImGui.IsItemHovered() != 0;
         if (ready && _hasFloorSelection && !_inspectDecoration && _rangeAnchor is not null)
-            DrawSpeedContext(_document, FloorRange, hovered && ImGui.IsMouseClicked(1, 0) != 0
-                ? renderer.PickFloor(cursor) : -1);
+            DrawCanvasSpeedContext(_document, FloorRange, renderer, cursor);
         _modUi?.DrawContext(SharpFAI.ModApi.MenuSlot.TileContext, "###mod-tile-context", () =>
         {
             int target = renderer.PickFloor(cursor);

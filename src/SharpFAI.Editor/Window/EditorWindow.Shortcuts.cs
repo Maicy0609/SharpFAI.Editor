@@ -258,8 +258,8 @@ internal sealed unsafe partial class EditorWindow
 
     private void HandleTrackControlShortcuts(bool shift, bool alt)
     {
-        if (Pressed(ImGuiKey.ImGuiKey_LeftArrow)) MoveFloorSelection(0, shift);
-        if (Pressed(ImGuiKey.ImGuiKey_RightArrow)) MoveFloorSelection(_document.LastFloor, shift);
+        if (Pressed(ImGuiKey.ImGuiKey_LeftArrow)) MoveFloorSelection(0, shift, center: !shift);
+        if (Pressed(ImGuiKey.ImGuiKey_RightArrow)) MoveFloorSelection(_document.LastFloor, shift, center: !shift);
 
         int number = PressedNumber();
         int[] categories = AvailableCategories().ToArray();
@@ -315,10 +315,12 @@ internal sealed unsafe partial class EditorWindow
             BranchEventRules.AllowsEventOnFloor(_document.IsBranchDocument, _floor,
                 _catalog.Find(type)?.AllowFirstFloor == true, type)));
 
-    private void MoveFloorSelection(int floor, bool extend)
+    private void MoveFloorSelection(int floor, bool extend, bool center = true)
     {
         int? anchor = _hasFloorSelection ? _rangeAnchor ?? _floor : null;
-        SelectFloor(floor, true);
+        SelectFloor(floor, center);
+        if (_document.IsBranchDocument)
+            _preserveBranchSelectionView = !center;
         if (extend && anchor != _floor)
             _rangeAnchor = anchor;
     }

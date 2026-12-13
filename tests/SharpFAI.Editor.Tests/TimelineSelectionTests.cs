@@ -19,6 +19,15 @@ public sealed class TimelineSelectionTests
 
     private delegate void SyncRange(ReadOnlySpan<double> times, double duration);
 
+    [TestCase(1, 3, 1, 3)]
+    [TestCase(1.1, 3, 2, 3)]
+    [TestCase(1, 2, 1, 1)]
+    [TestCase(3.1, 4, 5, 4)]
+    public void ManualRangeIncludesAllHitsFromAUpToButNotIncludingB(double start, double end, int first, int last)
+    {
+        Assert.That(TimelineFloorTimes.InRange([0, 1, 2, 2, 3], start, end), Is.EqualTo((first, last)));
+    }
+
     [Test]
     public void RemovingTheTileRangeSelectionClearsItsYellowTimelineRange()
     {

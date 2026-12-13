@@ -37,6 +37,7 @@ internal sealed unsafe partial class EditorWindow
     private int _branchWidth;
     private int _branchHeight;
     private int _branchSelectedFloor = -1;
+    private bool _preserveBranchSelectionView;
     private bool _holdBranchEditView;
     private int? _branchExitFocusFloor;
     private double _branchLocalTime;
@@ -251,11 +252,15 @@ internal sealed unsafe partial class EditorWindow
             if (renderer.IsPlaying) renderer.Pause();
             renderer.SetRuntimeTrackMode(false);
             bool refreshSelection = _branchSelectedFloor != _branchFloor;
+            var previousView = (renderer.Camera.Position, renderer.Camera.Zoom);
             SelectBranchFloorRenderer(_branchFloor);
             // A return from slowed playback can reload the renderer at normal speed.
             // Keep the focus until the editor moves to another tile, so the reload cannot undo it.
             if (refreshSelection && _branchExitFocusFloor is int reachedFloor)
                 CenterEditCamera(renderer, renderer.DecorationFloor(reachedFloor, false).Center);
+            else if (refreshSelection && _preserveBranchSelectionView)
+                RestoreEditCamera(renderer, previousView);
+            _preserveBranchSelectionView = false;
             _branchLocalTime = renderer.PlayTime - BranchTimelineOrigin(renderer);
             return;
         }
@@ -384,9 +389,8 @@ internal sealed unsafe partial class EditorWindow
             _branchHeight / Math.Max(1, end.y - origin.y));
         Vector2 cursor = new((io->MousePos.x - origin.x) * scale.X, (io->MousePos.y - origin.y) * scale.Y);
         Vector2 delta = new(io->MouseDelta.x * scale.X, io->MouseDelta.y * scale.Y);
-        if (_branchHasFloorSelection && _branchRangeAnchor is not null)
-            DrawSpeedContext(_branchEditor, BranchFloorRange, _branchHovered && ImGui.IsMouseClicked(1, 0) != 0
-                ? renderer.PickFloor(cursor) : -1);
+        if (_branchHasFloorSelection && _branchRangeAnchor is not null && _branchLoadedVersion == _branchEditor.ChangeVersion)
+            DrawCanvasSpeedContext(_branchEditor, BranchFloorRange, renderer, cursor);
         if (_branchHovered && io->MouseWheel != 0)
             renderer.Zoom(io->MouseWheel, cursor);
         if (_branchHovered && ImGui.IsMouseClicked(0, 0) != 0)
@@ -569,6 +573,7 @@ internal sealed unsafe partial class EditorWindow
     {
         _branchPlayback?.Dispose();
         _branchPlayback = null;
+        _preserveBranchSelectionView = false;
         _holdBranchEditView = false;
         _branchExitFocusFloor = null;
         _branchLoadedVersion = -1;
