@@ -11,19 +11,11 @@ namespace SharpFAI.Player.Engine;
 
 internal sealed class RuntimeTrackTimeline
 {
-    private readonly record struct Tween(float From, float To, TrackTiming Timing)
-    {
-        public float At(double time) => From + (To - From) * Timing.Progress(time);
-    }
-
-    private struct Motion
-    {
-        public Tween? X, Y, ScaleX, ScaleY, Rotation, Opacity;
-    }
+    private readonly record struct AnchorSample(double Time, int Floor, int Neighbor);
 
     private readonly record struct ColorTransition(Vector4 From, float Glow, TrackTiming Timing);
 
-    private sealed record SeekCheckpoint(KeyValuePair<int, Motion>[] Motion,
+    private sealed record SeekCheckpoint(KeyValuePair<int, TrackMotion>[] Motion,
         KeyValuePair<int, ColorTransition>[] Colors, FloorTrackState[]? States);
 
     internal readonly record struct MotionBounds(Vector2 MinOffset, Vector2 MaxOffset,
@@ -42,9 +34,11 @@ internal sealed class RuntimeTrackTimeline
     private readonly double[]? _floorBpms;
     private readonly double _pitch;
     private readonly Scheduled[] _events;
-    private readonly double[] _firstOpacityMove;
+    private readonly FloorTimeRange[] _visibility;
+    private readonly AnchorSample[] _anchors;
+    private int _nextAnchor;
     internal TriggeredEventSchedule<TrackRangeEvent> Triggers { get; }
-    private readonly Dictionary<int, Motion> _motion = [];
+    private readonly Dictionary<int, TrackMotion> _motion = [];
     private readonly Dictionary<int, ColorTransition> _colors = [];
     private SeekCheckpoint[] _seekCheckpoints = [];
     private int _checkpointStride;
@@ -60,26 +54,49 @@ internal sealed class RuntimeTrackTimeline
         _floorBpms = floorBpms;
         _pitch = pitch;
         _animation = new TrackAnimationWindow[floors.Count];
+        _visibility = new FloorTimeRange[floors.Count];
+        List<AnchorSample> anchors = [];
         for (int i = 0; i < floors.Count; i++)
         {
-            _animation[i] = CreateAnimation(i);
+            var window = _animation[i] = CreateAnimation(i);
+            if (window.Appear == TrackAnimation.Extend && i > 0)
+                anchors.Add(new(window.AppearStart, i, i - 1));
+            if (window.Disappear == TrackAnimation.Retract && i + 1 < floors.Count)
+                anchors.Add(new(window.DisappearStart, i, i + 1));
+
+            bool reappears = window.AppearStart > window.DisappearStart &&
+                (window.Disappear == TrackAnimation.Fade ? window.Appear == TrackAnimation.Fade : window.Grows);
+            _visibility[i] = new(window.Appear == TrackAnimation.Fade ? window.AppearStart : double.NegativeInfinity,
+                window.Disappear == TrackAnimation.None || window.Scatters || reappears
+                    ? double.PositiveInfinity : window.DisappearStart + window.Duration);
         }
+        _anchors = anchors.OrderBy(a => a.Time).ToArray();
 
         _events = TimedEventSchedule.Build<TrackRangeEvent>(events, floors, entries, floorBpms);
-        _firstOpacityMove = new double[floors.Count];
-        Array.Fill(_firstOpacityMove, double.PositiveInfinity);
         foreach (var entry in _events)
         {
-            if (entry.Event is not MoveTrack move || move.Enabled("opacity", move.Opacity) is not float opacity ||
-                !float.IsFinite(opacity))
-                continue;
+            if (entry.Event is not MoveTrack move) continue;
+            bool opacity = move.Enabled("opacity", move.Opacity) is float alpha && float.IsFinite(alpha);
+            bool scale = move.Enabled("scale", move.Scale) is { } size && (size.X.HasValue || size.Y.HasValue);
+            if (!opacity && !scale) continue;
+            // Input and judgment tags can shift a move to another time in the song.
+            bool tagged = !string.IsNullOrWhiteSpace(move.EventTag);
             var (start, end, step) = ResolveRange(entry);
             for (long floor = start; floor <= end; floor += step)
-                _firstOpacityMove[floor] = Math.Min(_firstOpacityMove[floor], entry.Timing.Start);
+            {
+                ref readonly var window = ref _animation[floor];
+                ref var visibility = ref _visibility[floor];
+                if (opacity && window.Appear == TrackAnimation.Fade)
+                    visibility = visibility with { Start = tagged ? double.NegativeInfinity : Math.Min(visibility.Start, entry.Timing.Start) };
+                bool restores = window.Disappear == TrackAnimation.Fade ? opacity : scale;
+                if (restores && (tagged || entry.Timing.Start >= window.DisappearStart))
+                    visibility = visibility with { End = double.PositiveInfinity };
+            }
         }
         Triggers = new(_events);
-        Triggers.Changed += (first, _) =>
+        Triggers.Changed += (first, time) =>
         {
+            while (_nextAnchor > 0 && _anchors[_nextAnchor - 1].Time >= time) _nextAnchor--;
             if (first < _nextEvent)
                 Reset();
         };
@@ -97,20 +114,7 @@ internal sealed class RuntimeTrackTimeline
     private TrackAnimationWindow CreateAnimation(int floor) => TrackAnimationWindow.Create(floor, _baseline[floor],
         _floors, _entries, _pitch, _floorBpms?[floor] ?? _floors[floor].bpm);
 
-    public FloorTimeRange VisibilityAt(int floor)
-    {
-        FloorTrackState state = _baseline[floor];
-        if (state.Appear != TrackAnimation.Fade && state.Disappear == TrackAnimation.None)
-        {
-            return FloorTimeRange.All;
-        }
-        ref readonly TrackAnimationWindow window = ref _animation[floor];
-        double start = window.Appear == TrackAnimation.Fade
-            ? Math.Min(window.AppearStart, _firstOpacityMove[floor]) : double.NegativeInfinity;
-        return new FloorTimeRange(start,
-            window.Disappear == TrackAnimation.None || window.Scatters
-                ? double.PositiveInfinity : window.DisappearStart + window.Duration);
-    }
+    public FloorTimeRange VisibilityAt(int floor) => _visibility[floor];
 
     public Dictionary<int, MotionBounds> GetMotionBounds(CancellationToken token)
     {
@@ -200,7 +204,7 @@ internal sealed class RuntimeTrackTimeline
 
         const int budget = 48 * 1024 * 1024;
         bool hasRecolors = !ReferenceEquals(States, _baseline);
-        int bytesPerFloor = Unsafe.SizeOf<KeyValuePair<int, Motion>>() + (hasRecolors
+        int bytesPerFloor = Unsafe.SizeOf<KeyValuePair<int, TrackMotion>>() + (hasRecolors
             ? Unsafe.SizeOf<KeyValuePair<int, ColorTransition>>() + Unsafe.SizeOf<FloorTrackState>() : 0);
         int count = (int)Math.Min(48, budget / ((long)bytesPerFloor * _baseline.Count));
         if (count == 0)
@@ -272,61 +276,36 @@ internal sealed class RuntimeTrackTimeline
             Trigger(item);
         }
 
+        CaptureAnchors(time);
         _time = time;
+    }
+
+    private void CaptureAnchors(double until)
+    {
+        // Freeze the neighbor position before a subsequent move can overwrite its tween.
+        // Samples remain valid across seeks until the trigger schedule changes.
+        while (_nextAnchor < _anchors.Length && _anchors[_nextAnchor].Time <= until)
+        {
+            var (time, floor, neighbor) = _anchors[_nextAnchor++];
+            var delta = _floors[neighbor].position - _floors[floor].position;
+            var offset = new Vector2(delta.X, delta.Y) + TransformAt(neighbor, time, false).Transform.Offset;
+            ref var window = ref _animation[floor];
+            window = neighbor < floor ? window with { AppearOffset = offset } : window with { DisappearOffset = offset };
+        }
     }
 
     public (FloorRenderTransform Transform, float Opacity) TransformAt(int floor, double time, bool hidePassed)
     {
         FloorTrackState basis = _baseline[floor];
-        FloorRenderTransform transform = basis.Transform;
-        float opacity = basis.Opacity;
-        double opacityStart = double.NegativeInfinity;
-        float opacityTarget = 0f;
-        ref readonly Motion motion = ref CollectionsMarshal.GetValueRefOrNullRef(_motion, floor);
+        ref readonly var animation = ref _animation[floor];
+        ref readonly var motion = ref CollectionsMarshal.GetValueRefOrNullRef(_motion, floor);
         bool hasMotion = !Unsafe.IsNullRef(in motion);
-        if (hasMotion)
-        {
-            transform = new FloorRenderTransform(
-                new Vector2(motion.X?.At(time) ?? transform.Offset.X, motion.Y?.At(time) ?? transform.Offset.Y),
-                new Vector2(motion.ScaleX?.At(time) ?? transform.Scale.X, motion.ScaleY?.At(time) ?? transform.Scale.Y),
-                motion.Rotation?.At(time) ?? transform.Rotation);
-            if (motion.Opacity is { } tween)
-            {
-                opacity = tween.At(time);
-                opacityStart = tween.Timing.Start;
-                opacityTarget = tween.To;
-            }
-        }
-        ref readonly TrackAnimationWindow animation = ref _animation[floor];
-        if (animation.Scatters && time >= animation.DisappearStart)
-        {
-            Motion noMotion = default;
-            ref readonly Motion scatterMotion = ref (hasMotion ? ref motion : ref noMotion);
-            var (offset, rotation) = ScatterPose(scatterMotion, basis.Transform, animation, time);
-            transform = transform with { Offset = offset, Rotation = rotation };
-        }
-        animation.Apply(time, hidePassed, opacityStart, opacityTarget, ref transform, ref opacity);
-        return (transform, basis.Hidden ? 0f : opacity);
-    }
-
-    private static (Vector2 Offset, float Rotation) ScatterPose(in Motion motion, in FloorRenderTransform basis,
-        in TrackAnimationWindow animation, double time, bool completeMoves = false)
-    {
-        double start = animation.DisappearStart;
-        float progress = animation.ScatterProgress(time);
-        Vector2 spread = animation.ScatterOffset;
-        return (new Vector2(Channel(motion.X, basis.Offset.X, spread.X, relative: true),
-                Channel(motion.Y, basis.Offset.Y, spread.Y, relative: true)),
-            Channel(motion.Rotation, basis.Rotation, animation.ScatterRotation, relative: false));
-
-        float Channel(Tween? move, float baseline, float delta, bool relative)
-        {
-            if (move is { } later && later.Timing.Start >= start)
-                return completeMoves ? later.To : later.At(time);
-            float from = move?.At(start) ?? baseline;
-            float target = (relative ? from : baseline) + delta;
-            return from + (target - from) * progress;
-        }
+        bool hidden = basis.Hidden || (hidePassed && time >= animation.NextEntry);
+        if (!hasMotion && animation.Appear == TrackAnimation.None &&
+            (animation.Disappear == TrackAnimation.None || time < animation.DisappearStart))
+            return (basis.Transform, hidden ? 0f : basis.Opacity);
+        var pose = animation.Evaluate(hasMotion ? motion : default, basis, time);
+        return (pose.Transform, hidden ? 0f : pose.Opacity);
     }
 
     public (Vector2 Offset, float Rotation) PlanetMotionAt(int floor, double time)
@@ -337,7 +316,7 @@ internal sealed class RuntimeTrackTimeline
             return default;
         }
 
-        Motion motion = _motion.GetValueOrDefault(floor);
+        TrackMotion motion = _motion.GetValueOrDefault(floor);
         Vector2 baseline = basis.Transform.Offset;
         return (new Vector2(motion.X?.At(time) ?? baseline.X, motion.Y?.At(time) ?? baseline.Y),
             motion.Rotation?.At(time) ?? basis.Transform.Rotation);
@@ -353,7 +332,7 @@ internal sealed class RuntimeTrackTimeline
         // ordinary pose evaluator handle that interval and all animated anchors.
         var active = Triggers.Active;
         if (_nextEvent < active.Count && active[_nextEvent].Timing.Start <= until) return false;
-        if (_motion.TryGetValue(floor, out Motion motion) &&
+        if (_motion.TryGetValue(floor, out TrackMotion motion) &&
             (motion.X.HasValue || motion.Y.HasValue || motion.Rotation.HasValue)) return false;
         offset = basis.Transform.Offset;
         rotation = basis.Transform.Rotation;
@@ -395,51 +374,23 @@ internal sealed class RuntimeTrackTimeline
         in TrackTiming timing)
     {
         FloorTrackState basis = _baseline[floor];
-        ref Motion motion = ref CollectionsMarshal.GetValueRefOrAddDefault(_motion, floor, out _);
-        ref readonly TrackAnimationWindow animation = ref _animation[floor];
-        bool followsScatter = (position.HasValue || rotation.HasValue) && animation.Scatters &&
-            timing.Start >= animation.DisappearStart;
-        // Start the replacement channels at the scattered pose, without changing unauthored axes.
-        var (fromOffset, fromRotation) = followsScatter
-            ? ScatterPose(motion, basis.Transform, animation, timing.Start, completeMoves: true)
-            : (new Vector2(motion.X?.To ?? basis.Transform.Offset.X, motion.Y?.To ?? basis.Transform.Offset.Y),
-                motion.Rotation?.To ?? basis.Transform.Rotation);
+        ref var motion = ref CollectionsMarshal.GetValueRefOrAddDefault(_motion, floor, out _);
+        var (from, fromOpacity) = _animation[floor].Evaluate(motion, basis, timing.Start, replacing: true);
         if (position is Vector2 offset)
         {
             Vector2 target = basis.Transform.Offset + offset;
-            if (float.IsFinite(target.X)) motion.X = new Tween(fromOffset.X, target.X, timing);
-            if (float.IsFinite(target.Y)) motion.Y = new Tween(fromOffset.Y, target.Y, timing);
+            if (float.IsFinite(target.X)) motion.X = new TrackTween(from.Offset.X, target.X, timing);
+            if (float.IsFinite(target.Y)) motion.Y = new TrackTween(from.Offset.Y, target.Y, timing);
         }
-
         if (scale is Vector2 size)
         {
-            Change(ref motion.ScaleX, basis.Transform.Scale.X, size.X, timing);
-            Change(ref motion.ScaleY, basis.Transform.Scale.Y, size.Y, timing);
+            if (float.IsFinite(size.X)) motion.ScaleX = new TrackTween(from.Scale.X, size.X, timing);
+            if (float.IsFinite(size.Y)) motion.ScaleY = new TrackTween(from.Scale.Y, size.Y, timing);
         }
-
         if (rotation is float angle && float.IsFinite(angle))
-        {
-            motion.Rotation = new Tween(fromRotation, angle, timing);
-        }
-
+            motion.Rotation = new TrackTween(from.Rotation, angle, timing);
         if (opacity is float alpha && float.IsFinite(alpha))
-        {
-            bool followsFade = timing.Start >= animation.AppearStart &&
-                animation.FadeReplacesOpacity(motion.Opacity?.Timing.Start ?? double.NegativeInfinity);
-            // An opacity event completes the previous tween, including a fade-in, before replacing it.
-            float initial = animation.Appear == TrackAnimation.Fade && timing.Start < animation.AppearStart ? 0f : basis.Opacity;
-            float from = followsFade ? 1f : motion.Opacity?.To ?? initial;
-            motion.Opacity = new Tween(from, alpha, timing);
-        }
-    }
-
-    private static void Change(ref Tween? property, float fallback, float target, in TrackTiming timing)
-    {
-        if (float.IsFinite(target))
-        {
-            // The game completes the previous tween on this axis before starting its replacement.
-            property = new Tween(property?.To ?? fallback, target, timing);
-        }
+            motion.Opacity = new TrackTween(fromOpacity, alpha, timing);
     }
 
     private void Recolor(int floor, RecolorTrack item, int anchor, in TrackTiming timing)
@@ -461,6 +412,7 @@ internal sealed class RuntimeTrackTimeline
 
     private void Trigger(in Scheduled item)
     {
+        CaptureAnchors(item.Timing.Start);
         TrackRangeEvent track = item.Event;
         (int start, int end, long step) = ResolveRange(item);
         if (track is MoveTrack move)

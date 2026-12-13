@@ -1,5 +1,6 @@
 using OpenTK.Mathematics;
 using SharpFAI.Framework;
+using Ease = SharpFAI.Serialization.EventEnums.Ease;
 
 namespace SharpFAI.Player.Engine;
 
@@ -18,11 +19,15 @@ internal readonly record struct TrackAnimationWindow(
     double DisappearStart,
     double Duration,
     double NextEntry,
-    Vector2 Previous,
-    Vector2 Next,
-    Vector2 Scatter,
-    float ScatterRotation)
+    Vector2 AppearOffset,
+    Vector2 DisappearOffset,
+    float AppearRotation,
+    float DisappearRotation)
 {
+    // World distances do not depend on the chart's tile shape.
+    public const float NearDistance = 400f;
+    public const float FarDistance = 800f;
+
     public static TrackAnimationWindow Create(
         int i, FloorTrackState state, IReadOnlyList<Floor> floors, double[] entries, double pitch, double bpm)
     {
@@ -39,94 +44,123 @@ internal readonly record struct TrackAnimationWindow(
         // The opening group is already in place during an audio lead-in before the chart clock starts.
         double appearStart = chartStart > 0 && authoredStart <= chartStart
             ? -appearDuration : Math.Max(chartStart, authoredStart);
-        var from = i == 0 ? default : floors[i - 1].position - floors[i].position;
-        var to = hasNext ? floors[i + 1].position - floors[i].position : default;
-        Vector2 scatter = new(Noise(i, 0), Noise(i, 1));
+        Vector2 appearOffset = state.Appear switch
+        {
+            TrackAnimation.Drop => new(0, FarDistance),
+            TrackAnimation.Rise => new(0, -FarDistance),
+            TrackAnimation.Assemble => Spread(i, 3, NearDistance),
+            TrackAnimation.Assemble_Far => Spread(i, 3, FarDistance),
+            TrackAnimation.Extend when i > 0 => Delta(i - 1),
+            _ => default,
+        };
+        Vector2 disappearOffset = state.Disappear switch
+        {
+            TrackAnimation.Scatter => Spread(i, 0, NearDistance),
+            TrackAnimation.Scatter_Far => Spread(i, 0, FarDistance),
+            TrackAnimation.Retract when hasNext => Delta(i + 1),
+            _ => default,
+        };
+        float angle = MathHelper.DegreesToRadians(75f);
         return new TrackAnimationWindow(state.Appear, state.Disappear, appearStart, appearDuration,
             nextEntry + state.BeatsBehind * referenceBeat, duration, nextEntry,
-            new Vector2(from.X, from.Y), new Vector2(to.X, to.Y), scatter * (Floor.length * 2f * state.LengthRatio),
-            Noise(i, 2) * MathHelper.DegreesToRadians(75f));
-    }
+            appearOffset, disappearOffset, Noise(i, 5) * angle, Noise(i, 2) * angle);
 
-    public bool FadeReplacesOpacity(double opacityStart) =>
-        Appear == TrackAnimation.Fade && AppearStart > opacityStart;
+        Vector2 Delta(int neighbor)
+        {
+            var delta = floors[neighbor].position - floors[i].position;
+            return new Vector2(delta.X, delta.Y);
+        }
+    }
 
     public bool Scatters => Disappear is TrackAnimation.Scatter or TrackAnimation.Scatter_Far;
+    public bool Grows => Appear is TrackAnimation.Extend or TrackAnimation.Grow or TrackAnimation.Grow_Spin
+        or TrackAnimation.Drop or TrackAnimation.Rise;
 
-    public Vector2 ScatterOffset => Scatter * (Disappear == TrackAnimation.Scatter_Far ? 8f : 4f);
-
-    public float ScatterProgress(double time) => MathF.Sin(Progress(time, DisappearStart, Duration) * MathF.PI * 0.5f);
-
-    public void Apply(double time, bool hidePassed, double opacityStart, float opacityTarget,
-        ref FloorRenderTransform transform, ref float opacity)
+    // Layer the two effects onto a local copy of the latest MoveTrack channels. Sampling
+    // a floor is independent of the previous frame, including when scrubbing backwards.
+    public (FloorRenderTransform Transform, float Opacity) Evaluate(TrackMotion motion, in FloorTrackState basis,
+        double time, bool replacing = false)
     {
-        if (hidePassed && time >= NextEntry)
+        FloorRenderTransform initial = basis.Transform;
+        float opacity = basis.Opacity;
+        if (Appear != TrackAnimation.None)
         {
-            opacity = 0f;
-            return;
+            if (Grows) initial = initial with { Scale = Vector2.Zero };
+            if (Appear != TrackAnimation.Extend) initial = initial with { Offset = initial.Offset + AppearOffset };
+            if (Appear is TrackAnimation.Assemble or TrackAnimation.Assemble_Far)
+                initial = initial with { Rotation = AppearRotation };
+            if (Appear == TrackAnimation.Grow_Spin) initial = initial with { Rotation = -MathF.PI };
+            if (Appear == TrackAnimation.Fade) opacity = 0f;
         }
 
-        if (FadeReplacesOpacity(opacityStart) && (time >= AppearStart || double.IsNegativeInfinity(opacityStart)))
-        {
-            // FloorSetup starts hidden. A preceding MoveTrack opacity tween can reveal the
-            // floor early, and the appear effect completes that tween before taking over.
-            float appearProgress = Progress(time, AppearStart, AppearDuration);
-            opacity = opacityTarget + (1f - opacityTarget) * appearProgress;
-        }
-        else if (Appear is not (TrackAnimation.None or TrackAnimation.Fade) && time < AppearStart + AppearDuration)
-        {
-            float elapsed = Progress(time, AppearStart, AppearDuration);
-            float remaining = 1f - MathF.Sin(elapsed * MathF.PI * 0.5f);
-            transform = Appear switch
-            {
-                TrackAnimation.Assemble => Offset(transform, Scatter * (4f * remaining), ScatterRotation * remaining),
-                TrackAnimation.Assemble_Far => Offset(transform, Scatter * (8f * remaining), ScatterRotation * remaining),
-                TrackAnimation.Extend => Offset(Scale(transform, 1f - remaining), Previous * remaining, 0f),
-                TrackAnimation.Grow => Scale(transform, elapsed),
-                TrackAnimation.Grow_Spin => Offset(Scale(transform, elapsed), Vector2.Zero, -MathF.PI * remaining),
-                TrackAnimation.Drop => Fall(transform, elapsed, 1f),
-                TrackAnimation.Rise => Fall(transform, elapsed, -1f),
-                _ => transform,
-            };
-        }
+        // A negative beatsBehind can schedule the exit first.
+        bool exit = Disappear != TrackAnimation.None && time >= DisappearStart && double.IsFinite(DisappearStart);
+        if (exit && DisappearStart < AppearStart) Exit(ref motion, initial, opacity);
+        if (Appear != TrackAnimation.None && time >= AppearStart) Enter(ref motion, initial, basis.Transform.Offset);
+        if (exit && DisappearStart >= AppearStart) Exit(ref motion, initial, opacity);
 
-        // Scatter changes motion channels and leaves opacity alone, so later MoveTrack events can still use the floor.
-        if (Disappear == TrackAnimation.None || Scatters || time < DisappearStart || double.IsPositiveInfinity(DisappearStart))
-        {
-            return;
-        }
+        return (new FloorRenderTransform(
+            new Vector2(Value(motion.X, initial.Offset.X), Value(motion.Y, initial.Offset.Y)),
+            new Vector2(Value(motion.ScaleX, initial.Scale.X), Value(motion.ScaleY, initial.Scale.Y)),
+            Value(motion.Rotation, initial.Rotation, shared: true)), Value(motion.Opacity, opacity, shared: true));
 
-        float progress = Progress(time, DisappearStart, Duration);
-        float eased = MathF.Sin(progress * MathF.PI * 0.5f);
-        transform = Disappear switch
+        float Value(TrackTween? channel, float fallback, bool shared = false)
         {
-            TrackAnimation.Retract => Offset(Scale(transform, 1f - eased), Next * eased, 0f),
-            TrackAnimation.Shrink => Scale(transform, 1f - progress),
-            TrackAnimation.Shrink_Spin => Offset(Scale(transform, 1f - progress), Vector2.Zero, -MathF.PI * eased),
-            _ => transform,
-        };
-        if (Disappear == TrackAnimation.Fade)
-        {
-            opacity *= 1f - progress;
-        }
-        else if (progress >= 1f)
-        {
-            opacity = 0f;
+            if (channel is not { } tween) return fallback;
+            // A new move completes prior moves and the shared rotation/opacity tweens.
+            return replacing && (shared || !tween.Animation) ? tween.To : tween.At(time);
         }
     }
 
-    private static float Progress(double time, double start, double duration) => time < start ? 0f
-        : duration <= 0 ? 1f : (float)Math.Clamp((time - start) / duration, 0, 1);
+    private void Enter(ref TrackMotion motion, FloorRenderTransform initial, Vector2 origin)
+    {
+        bool fall = Appear is TrackAnimation.Drop or TrackAnimation.Rise;
+        bool extend = Appear == TrackAnimation.Extend;
+        TrackTiming timing = new(AppearStart, AppearDuration, fall ? Ease.Linear : Ease.OutSine);
+        Animate(ref motion.X, initial.Offset.X, origin.X, timing, from: extend ? AppearOffset.X : null);
+        Animate(ref motion.Y, initial.Offset.Y, origin.Y, timing, from: extend ? AppearOffset.Y : null);
+        if (Grows)
+        {
+            TrackTiming scale = new(AppearStart, fall ? AppearDuration / 8 : AppearDuration, extend ? Ease.OutSine : Ease.OutQuad);
+            Animate(ref motion.ScaleX, 0, 1, scale, from: extend ? 0 : null);
+            Animate(ref motion.ScaleY, 0, 1, scale, from: extend ? 0 : null);
+        }
+        if (extend || Appear is TrackAnimation.Assemble or TrackAnimation.Assemble_Far or TrackAnimation.Grow_Spin)
+            Animate(ref motion.Rotation, initial.Rotation, 0, timing, shared: true, from: extend ? 0 : null);
+        if (Appear == TrackAnimation.Fade)
+            Animate(ref motion.Opacity, 0, 1, timing with { Ease = Ease.Linear }, shared: true);
+    }
 
-    private static FloorRenderTransform Scale(FloorRenderTransform transform, float scale) =>
-        transform with { Scale = transform.Scale * scale };
+    private void Exit(ref TrackMotion motion, FloorRenderTransform initial, float opacity)
+    {
+        TrackTiming timing = new(DisappearStart, Duration, Ease.OutSine);
+        if (Scatters || Disappear == TrackAnimation.Retract)
+        {
+            Animate(ref motion.X, initial.Offset.X, DisappearOffset.X, timing, relative: Scatters);
+            Animate(ref motion.Y, initial.Offset.Y, DisappearOffset.Y, timing, relative: Scatters);
+        }
+        if (Disappear is TrackAnimation.Retract or TrackAnimation.Shrink or TrackAnimation.Shrink_Spin)
+        {
+            TrackTiming scale = Disappear == TrackAnimation.Retract ? timing : timing with { Ease = Ease.OutQuad };
+            Animate(ref motion.ScaleX, initial.Scale.X, 0, scale);
+            Animate(ref motion.ScaleY, initial.Scale.Y, 0, scale);
+        }
+        if (Scatters || Disappear == TrackAnimation.Shrink_Spin)
+            Animate(ref motion.Rotation, initial.Rotation, Scatters ? DisappearRotation : -MathF.PI, timing, shared: true);
+        if (Disappear == TrackAnimation.Fade)
+            Animate(ref motion.Opacity, opacity, 0, timing with { Ease = Ease.Linear }, shared: true);
+    }
 
-    private static FloorRenderTransform Offset(FloorRenderTransform transform, Vector2 delta, float rotation) =>
-        transform with { Offset = transform.Offset + delta, Rotation = transform.Rotation + rotation };
+    private static void Animate(ref TrackTween? channel, float initial, float target, TrackTiming timing,
+        bool shared = false, bool relative = false, float? from = null)
+    {
+        if (channel is { Animation: false } move && move.Timing.Start >= timing.Start) return;
+        float start = from ?? (shared ? channel?.To : channel?.At(timing.Start)) ?? initial;
+        channel = new TrackTween(start, relative ? start + target : target, timing, Animation: true);
+    }
 
-    private static FloorRenderTransform Fall(FloorRenderTransform transform, float step, float direction) =>
-        Offset(Scale(transform, Math.Min(1f, step * 8f)),
-            new Vector2(0f, Floor.length * 16f * (1f - step) * direction), 0f);
+    private static Vector2 Spread(int index, int axis, float distance) =>
+        new(Noise(index, axis) * distance, Noise(index, axis + 1) * distance);
 
     private static float Noise(int index, int axis)
     {
@@ -136,4 +170,14 @@ internal readonly record struct TrackAnimationWindow(
         value ^= value >> 15;
         return (value & 0xffffu) / 32767.5f - 1f;
     }
+}
+
+internal readonly record struct TrackTween(float From, float To, TrackTiming Timing, bool Animation = false)
+{
+    public float At(double time) => time >= Timing.Start + Timing.Duration ? To : From + (To - From) * Timing.Progress(time);
+}
+
+internal struct TrackMotion
+{
+    public TrackTween? X, Y, ScaleX, ScaleY, Rotation, Opacity;
 }

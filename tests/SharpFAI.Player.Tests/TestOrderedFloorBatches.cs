@@ -138,6 +138,37 @@ public class TestOrderedFloorBatches
     }
 
     [Test]
+    public void RuntimeCullingKeepsElasticReturnBeyondFarScatterBounds()
+    {
+        const int target = 14;
+        Floor[] floors = Enumerable.Range(0, 16).Select(i => new Floor(0, 180, default)
+            { index = i, bpm = 120 }).ToArray();
+        FloorTrackState state = new(TrackStyleInfo.Standard, Vector4.One, Vector4.One,
+            TrackColorMode.Single, 0, 1, 1, 0, 0, 0);
+        FloorTrackState[] states = Enumerable.Repeat(state, floors.Length).ToArray();
+        states[target] = state with { Disappear = TrackAnimation.Scatter_Far };
+        double[] entries = floors.Select(floor => floor.index * .5).ToArray();
+        RuntimeTrackTimeline runtime = new([new SharpFAI.Player.Engine.Events.MoveTrack
+        {
+            Floor = target,
+            AngleOffset = 360,
+            Duration = 2,
+            Ease = SharpFAI.Serialization.EventEnums.Ease.InElastic,
+            PositionOffset = new SharpFAI.Player.Engine.Events.EventVector(0, 0),
+        }], floors, states, entries, 1);
+        VisibleFloorIndex index = VisibleFloorIndex.Build(floors, states, runtime,
+            runtime.PrepareMaterials(CancellationToken.None), CancellationToken.None);
+
+        // F14 scatters near the edge of the 800-unit range. InElastic initially moves it farther out.
+        double time = entries[target] + 1 + .86;
+        runtime.Advance(time);
+        Vector2 center = runtime.TransformAt(target, time, false).Transform.Offset;
+        Assert.That(MathF.Abs(center.X), Is.GreaterThan(800f));
+        FloorRegion viewport = new(center - Vector2.One, center + Vector2.One);
+        Assert.That(index.Select(viewport, new FloorTimeRange(time, time)), Does.Contain(target));
+    }
+
+    [Test]
     public void RuntimeCullingRetainsFadingAndMovedFloors()
     {
         int count = VisibleFloorIndex.FloorsPerGroup + 1;

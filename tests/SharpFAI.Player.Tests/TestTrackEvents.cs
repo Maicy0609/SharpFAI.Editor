@@ -270,7 +270,8 @@ public class TestTrackEvents
 
         timeline.Advance(.625);
         Assert.That(timeline.TransformAt(1, .625, false).Opacity, Is.EqualTo(.5f).Within(1e-6f));
-        Assert.That(timeline.TransformAt(0, .625, false).Transform.Scale.X, Is.EqualTo(.5f).Within(1e-6f));
+        // Shrink uses OutQuad, so halfway through the tween only (1 - .5)^2 of the scale remains.
+        Assert.That(timeline.TransformAt(0, .625, false).Transform.Scale.X, Is.EqualTo(.25f).Within(1e-6f));
         Assert.That(timeline.TransformAt(2, .625, false).Transform.Offset, Is.EqualTo(Vector2.Zero));
         timeline.Advance(1.5);
         Assert.That(timeline.TransformAt(3, 1.5, false).Transform.Offset.X, Is.EqualTo(Floor.length * 2));
@@ -335,6 +336,179 @@ public class TestTrackEvents
         Assert.That(timeline.TransformAt(1, .775, false).Opacity, Is.EqualTo(.5f).Within(1e-6f));
         Assert.That(timeline.TransformAt(1, .9, false).Opacity, Is.Zero);
         Assert.That(timeline.TransformAt(2, .9, false).Opacity, Is.EqualTo(1));
+    }
+
+    [TestCase(true)]
+    [TestCase(false)]
+    public void ExtendAndRetractFreezeMovingNeighborAtTriggerTime(bool extend)
+    {
+        // F2 extends from F1 and F1 retracts to F2 at t=1. The neighbor moves again at t=1.0625.
+        int neighbor = extend ? 1 : 2;
+        int floor = extend ? 2 : 1;
+        Level level = Chart(
+            extend ? """{"floor":2,"eventType":"AnimateTrack","trackAnimation":"Extend","beatsAhead":0,"justThisTile":true}"""
+                : """{"floor":1,"eventType":"AnimateTrack","trackDisappearAnimation":"Retract","beatsBehind":0,"justThisTile":true}""",
+            $$"""{"floor":0,"eventType":"MoveTrack","startTile":[{{neighbor}},"Start"],"endTile":[{{neighbor}},"Start"],"positionOffset":[null,20],"duration":4}""",
+            $$"""{"floor":2,"eventType":"MoveTrack","startTile":[{{neighbor}},"Start"],"endTile":[{{neighbor}},"Start"],"angleOffset":22.5,"positionOffset":[null,0],"duration":0}""");
+        var runtime = Runtime(level, 5);
+        float sine = MathF.Sin(MathF.PI / 4);
+        float weight = extend ? 1 - sine : sine;
+        foreach (double time in new[] { 1.125, .75, 1.125 })
+        {
+            runtime.Advance(time);
+            if (time < 1) continue;
+            var pose = runtime.TransformAt(floor, time, false).Transform;
+            Assert.That(pose.Offset.X, Is.EqualTo((neighbor - floor) * Floor.length * 2 * weight).Within(.001f));
+            Assert.That(pose.Offset.Y, Is.EqualTo(10 * Floor.length * 2 * weight).Within(.001f));
+            Assert.That(pose.Scale.X, Is.EqualTo(1 - weight).Within(1e-6f));
+        }
+    }
+
+    [Test]
+    public void MoveCanTakeOverSingleAxesMidRetract()
+    {
+        Level level = Chart(
+            """{"floor":1,"eventType":"ChangeTrack","trackDisappearAnimation":"Retract","beatsBehind":0}""",
+            """{"floor":1,"eventType":"MoveTrack","positionOffset":[0,2],"scale":[200,50],"duration":0}""",
+            """{"floor":1,"eventType":"MoveTrack","angleOffset":225,"positionOffset":[0,null],"scale":[null,100],"duration":0.5}""");
+        var runtime = Runtime(level, 5);
+        runtime.Advance(1.25);
+        var pose = runtime.TransformAt(1, 1.25, false);
+        float sine = MathF.Sin(MathF.PI / 4);
+        Assert.That(pose.Transform.Offset.X, Is.EqualTo(Floor.length * sine).Within(.001f));
+        Assert.That(pose.Transform.Offset.Y, Is.Zero);
+        Assert.That(pose.Transform.Scale.X, Is.Zero);
+        Assert.That(pose.Transform.Scale.Y, Is.EqualTo(.5f + .25f * (1 - sine)).Within(1e-6f));
+        Assert.That(pose.Opacity, Is.EqualTo(1));
+    }
+
+    [TestCase("Grow")]
+    [TestCase("Grow_Spin")]
+    public void GrowUsesOutQuadForScaleAndOutSineForSpin(string animation)
+    {
+        Level level = Chart(
+            """{"floor":3,"eventType":"PositionTrack","scale":150,"opacity":40,"justThisTile":true}""",
+            $$"""{"floor":3,"eventType":"AnimateTrack","trackAnimation":"{{animation}}","beatsAhead":1,"justThisTile":true}""");
+        RuntimeTrackTimeline timeline = Runtime(level, 5);
+
+        float rotation = animation == "Grow_Spin" ? -MathF.PI : 0f;
+        var initial = timeline.TransformAt(3, .9, false);
+        Assert.That(initial.Transform.Scale, Is.EqualTo(Vector2.Zero));
+        Assert.That(initial.Transform.Rotation, Is.EqualTo(rotation).Within(1e-6f));
+        var middle = timeline.TransformAt(3, 1.125, false);
+        Assert.That(middle.Transform.Scale, Is.EqualTo(new Vector2(.75f)));
+        Assert.That(middle.Transform.Rotation, Is.EqualTo(rotation * (1f - MathF.Sin(MathF.PI / 4))).Within(1e-6f));
+        var end = timeline.TransformAt(3, 1.25, false);
+        Assert.That(end.Transform.Scale, Is.EqualTo(Vector2.One));
+        Assert.That(end.Transform.Rotation, Is.Zero);
+        Assert.That(end.Opacity, Is.EqualTo(.4f));
+    }
+
+    [TestCase("Assemble", 400f)]
+    [TestCase("Assemble_Far", 800f)]
+    public void AssembleUsesWorldSpaceSpreadAndOutSineForBothTileShapes(string animation, float spread)
+    {
+        RuntimeTrackTimeline Create(string shape) => Runtime(Chart(new JObject
+        {
+            ["bpm"] = 120, ["version"] = 15, ["tileShape"] = shape,
+            ["trackAnimation"] = animation, ["beatsAhead"] = 1,
+        }), 16);
+
+        RuntimeTrackTimeline timeline = Create("Long");
+        var initial = timeline.TransformAt(14, 6.5, false).Transform;
+        Assert.That(initial, Is.EqualTo(Create("Short").TransformAt(14, 6.5, false).Transform));
+        Assert.That(MathF.Abs(initial.Offset.X), Is.InRange(spread * .5f, spread));
+        Assert.That(MathF.Abs(initial.Offset.Y), Is.LessThanOrEqualTo(spread));
+        Assert.That(MathF.Abs(initial.Rotation), Is.LessThanOrEqualTo(MathHelper.DegreesToRadians(75f)));
+        float remaining = 1f - MathF.Sin(MathF.PI / 4);
+        var middle = timeline.TransformAt(14, 6.625, false).Transform;
+        Assert.That((middle.Offset - initial.Offset * remaining).Length, Is.LessThan(1e-4f));
+        Assert.That(middle.Rotation, Is.EqualTo(initial.Rotation * remaining).Within(1e-6f));
+        var end = timeline.TransformAt(14, 6.75, false).Transform;
+        Assert.That(end, Is.EqualTo(new FloorRenderTransform(Vector2.Zero, Vector2.One, 0f)));
+    }
+
+    [TestCase("Drop", 800f)]
+    [TestCase("Rise", -800f)]
+    public void VerticalEntranceMovesLinearlyAndGrowsDuringFirstEighth(string animation, float height)
+    {
+        foreach (string shape in new[] { "Long", "Short" })
+        {
+            Level level = Chart(new JObject { ["bpm"] = 120, ["version"] = 15, ["tileShape"] = shape },
+                $$"""{"floor":3,"eventType":"AnimateTrack","trackAnimation":"{{animation}}","beatsAhead":1,"justThisTile":true}""");
+            RuntimeTrackTimeline timeline = Runtime(level, 5);
+
+            // With one beat of lead, F3 moves from .5s to 1s and reaches full size at .5625s.
+            var initial = timeline.TransformAt(3, .5, false).Transform;
+            Assert.That(initial.Offset, Is.EqualTo(new Vector2(0f, height)));
+            Assert.That(initial.Scale, Is.EqualTo(Vector2.Zero));
+            Assert.That(timeline.TransformAt(3, .53125, false).Transform.Scale, Is.EqualTo(new Vector2(.75f)));
+            Assert.That(timeline.TransformAt(3, .5625, false).Transform.Scale, Is.EqualTo(Vector2.One));
+            Assert.That(timeline.TransformAt(3, .75, false).Transform.Offset.Y, Is.EqualTo(height * .5f));
+            Assert.That(timeline.TransformAt(3, 1, false).Transform.Offset, Is.EqualTo(Vector2.Zero));
+        }
+    }
+
+    [TestCase("Scatter")]
+    [TestCase("Scatter_Far")]
+    public void ScatterRotatesToAnAbsoluteAngleAndPreservesScaleAndOpacity(string animation)
+    {
+        Level level = Chart(
+            """{"floor":1,"eventType":"PositionTrack","rotation":180,"scale":150,"opacity":40,"justThisTile":true}""",
+            $$"""{"floor":1,"eventType":"AnimateTrack","trackDisappearAnimation":"{{animation}}","beatsBehind":0,"justThisTile":true}""");
+        RuntimeTrackTimeline timeline = Runtime(level, 5);
+
+        var middle = timeline.TransformAt(1, 1.125, false);
+        var end = timeline.TransformAt(1, 1.25, false);
+        float limit = MathHelper.DegreesToRadians(75f);
+        Assert.That(end.Transform.Rotation, Is.InRange(-limit, limit));
+        float halfSine = MathF.Sin(MathF.PI / 4);
+        Assert.That(middle.Transform.Rotation,
+            Is.EqualTo(MathF.PI + (end.Transform.Rotation - MathF.PI) * halfSine).Within(1e-5f));
+        Assert.That(end.Transform.Scale, Is.EqualTo(new Vector2(1.5f)));
+        Assert.That(end.Opacity, Is.EqualTo(.4f));
+    }
+
+    [TestCase("Fade")]
+    [TestCase("Shrink")]
+    [TestCase("Shrink_Spin")]
+    [TestCase("Retract")]
+    public void MoveTrackRestoresFloorsAfterLevelDisappearAnimation(string animation)
+    {
+        Level level = Chart(new JObject
+        {
+            ["bpm"] = 120, ["version"] = 15, ["trackDisappearAnimation"] = animation, ["beatsBehind"] = 0,
+        },
+            """{"floor":3,"eventType":"MoveTrack","startTile":[1,"Start"],"endTile":[1,"Start"],"positionOffset":[0,0],"scale":[100,100],"rotationOffset":0,"opacity":100,"duration":1,"ease":"Linear"}""");
+        RuntimeTrackTimeline timeline = Runtime(level, 5);
+
+        timeline.Advance(1.125);
+        var middle = timeline.TransformAt(1, 1.125, false);
+        float halfSine = MathF.Sin(MathF.PI / 4);
+        float scale = animation switch { "Fade" => 1f, "Retract" => 1f - halfSine, _ => .25f };
+        Assert.That(middle.Transform.Scale.X, Is.EqualTo(scale).Within(1e-6f));
+        Assert.That(middle.Opacity, Is.EqualTo(animation == "Fade" ? .5f : 1f));
+        if (animation == "Retract")
+            Assert.That(middle.Transform.Offset.X, Is.EqualTo(Floor.length * 2 * halfSine).Within(1e-4f));
+        if (animation == "Shrink_Spin")
+            Assert.That(middle.Transform.Rotation, Is.EqualTo(-MathF.PI * halfSine).Within(1e-6f));
+
+        timeline.Advance(1.25);
+        var end = timeline.TransformAt(1, 1.25, false);
+        Assert.That(end.Opacity, Is.EqualTo(animation == "Fade" ? 0f : 1f));
+        Assert.That(end.Transform.Scale, Is.EqualTo(animation == "Fade" ? Vector2.One : Vector2.Zero));
+
+        timeline.Advance(1.75);
+        var returning = timeline.TransformAt(1, 1.75, false);
+        Assert.That(timeline.VisibilityAt(1).Intersects(new(1.75, 1.75)), Is.True);
+        Assert.That(returning.Opacity * returning.Transform.Scale.X, Is.EqualTo(.5f).Within(1e-6f));
+        Assert.That(returning.Transform.Offset, Is.EqualTo(end.Transform.Offset * .5f));
+        Assert.That(returning.Transform.Rotation, Is.EqualTo(end.Transform.Rotation * .5f).Within(1e-6f));
+        timeline.Advance(2);
+        Assert.That(timeline.TransformAt(1, 2, false), Is.EqualTo((new FloorRenderTransform(Vector2.Zero, Vector2.One, 0f), 1f)));
+
+        timeline.Advance(1.125);
+        Assert.That(timeline.TransformAt(1, 1.125, false), Is.EqualTo(middle));
     }
 
     [TestCase("Scatter")]

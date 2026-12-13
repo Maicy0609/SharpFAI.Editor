@@ -120,41 +120,18 @@ internal sealed class VisibleFloorIndex
                 Vector2 maximumScale = Vector2.ComponentMax(Vector2.Abs(before.Scale), Vector2.Abs(during.Scale));
                 if (overrides is null)
                 {
+                    region = MovementRegion(i, includeNeighbors: true);
+                    bool grows = track.Appear is TrackAnimation.Grow or TrackAnimation.Grow_Spin
+                        or TrackAnimation.Extend or TrackAnimation.Drop or TrackAnimation.Rise;
+                    if (grows) maximumScale = Vector2.ComponentMax(maximumScale, Vector2.One);
                     if (moving.TryGetValue(i, out var motion))
                     {
-                        Vector2 margin = motion.Overshoots ? motion.MaxOffset - motion.MinOffset : Vector2.Zero;
-                        region = new FloorRegion(anchor + motion.MinOffset - margin, anchor + motion.MaxOffset + margin);
-                        Vector2 scaleMargin = motion.Overshoots ? motion.MaxScale - motion.MinScale : Vector2.Zero;
-                        maximumScale = Vector2.ComponentMax(maximumScale, Vector2.ComponentMax(
-                            Vector2.Abs(motion.MinScale - scaleMargin), Vector2.Abs(motion.MaxScale + scaleMargin)));
-                    }
-                    float spread = Floor.length * 2f * MathF.Abs(track.LengthRatio);
-                    float appearSpread = track.Appear switch
-                    {
-                        TrackAnimation.Assemble => 4f * spread,
-                        TrackAnimation.Assemble_Far => 8f * spread,
-                        _ => 0f,
-                    };
-                    float disappearSpread = track.Disappear switch
-                    {
-                        TrackAnimation.Scatter => 4f * spread,
-                        TrackAnimation.Scatter_Far => 8f * spread,
-                        _ => 0f,
-                    };
-                    region = region.Expand(new Vector2(appearSpread + disappearSpread));
-                    if (track.Appear is TrackAnimation.Drop or TrackAnimation.Rise)
-                    {
-                        region = region.Expand(new Vector2(0f, Floor.length * 16f));
-                    }
-                    if (track.Appear == TrackAnimation.Extend && i > 0)
-                    {
-                        Vector2 delta = Location(i - 1) - center;
-                        region = region.Union(new FloorRegion(region.Min + delta, region.Max + delta));
-                    }
-                    if (track.Disappear == TrackAnimation.Retract && i + 1 < floors.Count)
-                    {
-                        Vector2 delta = Location(i + 1) - center;
-                        region = region.Union(new FloorRegion(region.Min + delta, region.Max + delta));
+                        bool shrinks = track.Disappear is TrackAnimation.Shrink or TrackAnimation.Shrink_Spin or TrackAnimation.Retract;
+                        Vector2 min = grows || shrinks ? Vector2.ComponentMin(motion.MinScale, Vector2.Zero) : motion.MinScale;
+                        Vector2 max = grows ? Vector2.ComponentMax(motion.MaxScale, Vector2.One) : motion.MaxScale;
+                        Vector2 margin = motion.Overshoots ? max - min : Vector2.Zero;
+                        maximumScale = Vector2.ComponentMax(maximumScale,
+                            Vector2.ComponentMax(Vector2.Abs(min - margin), Vector2.Abs(max + margin)));
                     }
                 }
 
@@ -173,6 +150,34 @@ internal sealed class VisibleFloorIndex
         return new VisibleFloorIndex(regions, groups, floorTimes, groupTimes, bounds, shapes);
 
         Vector2 Location(int i) => new(floors[i].position.X, floors[i].position.Y);
+
+        FloorRegion MovementRegion(int i, bool includeNeighbors)
+        {
+            FloorTrackState state = runtime.Baseline[i];
+            Vector2 origin = Location(i) + state.Transform.Offset;
+            moving.TryGetValue(i, out var motion);
+            FloorRegion region = new(origin + motion.MinOffset, origin + motion.MaxOffset);
+            if (includeNeighbors)
+            {
+                if (state.Appear == TrackAnimation.Extend && i > 0)
+                    region = region.Union(MovementRegion(i - 1, false));
+                if (state.Disappear == TrackAnimation.Retract && i + 1 < floors.Count)
+                    region = region.Union(MovementRegion(i + 1, false));
+            }
+            Vector2 spread = state.Appear switch
+            {
+                TrackAnimation.Assemble => new(TrackAnimationWindow.NearDistance),
+                TrackAnimation.Assemble_Far => new(TrackAnimationWindow.FarDistance),
+                TrackAnimation.Drop or TrackAnimation.Rise => new(0, TrackAnimationWindow.FarDistance),
+                _ => Vector2.Zero,
+            };
+            if (state.Disappear is TrackAnimation.Scatter or TrackAnimation.Scatter_Far)
+                spread += new Vector2(state.Disappear == TrackAnimation.Scatter
+                    ? TrackAnimationWindow.NearDistance : TrackAnimationWindow.FarDistance);
+            region = region.Expand(spread);
+            // Elastic and Back can overshoot the animation pose even when the move targets zero.
+            return motion.Overshoots ? region.Expand(region.Max - region.Min) : region;
+        }
 
         float Radius(Floor floor, FloorMaterial material)
         {
