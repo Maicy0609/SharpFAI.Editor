@@ -16,7 +16,7 @@ using Stopwatch = System.Diagnostics.Stopwatch;
 namespace SharpFAI.Editor.Android;
 
 [Activity(
-    Name = "com.sharpfai.editor.MainActivity",
+    Name = "cn.starray.sharpfai.MainActivity",
     MainLauncher = true,
     Exported = true,
     LaunchMode = LaunchMode.SingleTask,

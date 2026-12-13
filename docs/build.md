@@ -88,7 +88,7 @@ dotnet build .\src\SharpFAI.Editor.Android\SharpFAI.Editor.Android.csproj -c Deb
 dotnet build .\src\SharpFAI.Editor.Android\SharpFAI.Editor.Android.csproj -t:Run -c Debug
 ```
 
-Debug APK 写入 `src\SharpFAI.Editor.Android\bin\Debug\net11.0-android\android-arm64\com.sharpfai.editor-Signed.apk`。Android 客户端当前已包含 OpenGL ES 3.0 宿主、触摸与软键盘输入、横屏全屏布局、中文字体、自绘 ImGui 文件打开/保存对话框和基础谱面读写。详细限制见 [Android 项目说明](../src/SharpFAI.Editor.Android/README.md)。
+Debug APK 写入 `src\SharpFAI.Editor.Android\bin\Debug\net11.0-android\android-arm64\cn.starray.sharpfai-Signed.apk`。Android 客户端当前已包含 OpenGL ES 3.0 宿主、触摸与软键盘输入、横屏全屏布局、中文字体、自绘 ImGui 文件打开/保存对话框和基础谱面读写。详细限制见 [Android 项目说明](../src/SharpFAI.Editor.Android/README.md)。
 
 Windows 发布包可在可执行文件名后加 `--player` 启动播放器。`--player --help` 会列出截图、视频导出和参数覆盖选项。
 

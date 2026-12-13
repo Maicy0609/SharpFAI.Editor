@@ -27,7 +27,7 @@ dotnet build .\src\SharpFAI.Editor.Android\SharpFAI.Editor.Android.csproj -c Deb
 Debug APK 默认也内嵌程序集，可直接用 `adb install -r` 安装。之前用快速部署运行过旧版的设备，若仍加载旧程序集，请覆盖安装全量 Release APK；不用清除应用数据。Debug APK 输出位置：
 
 ```text
-src\SharpFAI.Editor.Android\bin\Debug\net11.0-android\android-arm64\com.sharpfai.editor-Signed.apk
+src\SharpFAI.Editor.Android\bin\Debug\net11.0-android\android-arm64\cn.starray.sharpfai-Signed.apk
 ```
 
 发布脚本会构建嵌入式程序集的 Release APK，并复制为：

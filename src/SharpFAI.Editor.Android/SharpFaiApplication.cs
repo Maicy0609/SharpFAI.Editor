@@ -4,7 +4,7 @@ using SharpFAI.Editor.Android.Platform;
 
 namespace SharpFAI.Editor.Android;
 
-[Application(Name = "com.sharpfai.editor.SharpFaiApplication")]
+[Application(Name = "cn.starray.sharpfai.SharpFaiApplication")]
 public sealed class SharpFaiApplication : Application
 {
     public SharpFaiApplication(nint handle, JniHandleOwnership transfer)

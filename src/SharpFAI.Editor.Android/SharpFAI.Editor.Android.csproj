@@ -7,7 +7,7 @@
     <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
     <TargetSdkVersion>28</TargetSdkVersion>
     <RuntimeIdentifier>android-arm64</RuntimeIdentifier>
-    <ApplicationId>com.sharpfai.editor</ApplicationId>
+    <ApplicationId>cn.starray.sharpfai</ApplicationId>
     <ApplicationTitle>SharpFAI Editor</ApplicationTitle>
     <ApplicationVersion>6</ApplicationVersion>
     <ApplicationDisplayVersion>$(VersionPrefix)</ApplicationDisplayVersion>

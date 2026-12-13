@@ -9,7 +9,7 @@ using Android.Widget;
 namespace SharpFAI.Editor.Android;
 
 [Activity(
-    Name = "com.sharpfai.editor.CrashActivity",
+    Name = "cn.starray.sharpfai.CrashActivity",
     Exported = false,
     Theme = "@style/SharpFaiTheme",
     ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize)]
