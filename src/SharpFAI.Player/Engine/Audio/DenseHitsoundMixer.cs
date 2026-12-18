@@ -38,17 +38,17 @@ internal sealed class DenseHitsoundMixer
         Transform(_kernel, inverse: false);
     }
 
-    public void Mix(ReadOnlySpan<int> notes, int start, Span<float> destination, ReadOnlySpan<float> gains = default)
+    public void Mix(ReadOnlySpan<long> notes, long start, Span<float> destination, ReadOnlySpan<float> gains = default)
     {
         Complex[] buffer = ArrayPool<Complex>.Shared.Rent(_size);
         try
         {
             Span<Complex> spectrum = buffer.AsSpan(0, _size);
             spectrum.Clear();
-            int first = start - _history;
+            long first = start - _history;
             for (int i = 0; i < notes.Length; i++)
             {
-                spectrum[notes[i] - first] += gains.IsEmpty ? 1f : gains[i];
+                spectrum[(int)(notes[i] - first)] += gains.IsEmpty ? 1f : gains[i];
             }
 
             Transform(spectrum, inverse: false);

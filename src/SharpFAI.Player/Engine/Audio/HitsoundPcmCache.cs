@@ -42,7 +42,7 @@ internal sealed class HitsoundPcmCache(long maxBytes, int maxEntries)
                 if (_pending.TryGetValue(key, out var current) && ReferenceEquals(current, work))
                 {
                     _pending.Remove(key);
-                    if (audio is not null && audio.Pcm.LongLength <= maxBytes && maxEntries > 0)
+                    if (audio is { IsStreamed: false } && audio.Pcm.LongLength <= maxBytes && maxEntries > 0)
                     {
                         long cost = audio.Pcm.LongLength;
                         while (_bytes > maxBytes - cost || _entries.Count >= maxEntries)

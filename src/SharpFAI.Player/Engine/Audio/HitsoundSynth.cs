@@ -112,58 +112,91 @@ public static class HitsoundSynth
         DecodedAudio sample = source ?? LoadEmbeddedSample() ?? CreateBuiltInClick(DecodedAudio.TargetSampleRate);
         int sampleRate = sample.SampleRate > 0 ? sample.SampleRate : DecodedAudio.TargetSampleRate;
         int channels = Math.Max(sample.Channels, 1);
-        int sampleFrames = sample.Pcm.Length / (channels * sizeof(short));
-        int totalFrames = Math.Max(1, (int)Math.Ceiling(totalDuration * sampleRate));
-        byte[] pcm = new byte[checked(totalFrames * channels * sizeof(short))];
-
+        int frameBytes = channels * sizeof(short);
+        int sampleFrames = sample.Pcm.Length / frameBytes;
+        double frames = Math.Max(1, Math.Ceiling(totalDuration * sampleRate));
+        if (!(frames < long.MaxValue / 4))
+            throw new ArgumentOutOfRangeException(nameof(totalDuration), "The hitsound timeline exceeds the supported duration.");
+        long totalFrames = (long)frames;
+        const int blockFrames = 16384;
+        int scratchLength = (int)Math.Min(blockFrames, totalFrames) * channels;
         float gain = Math.Clamp(volume, 0f, 1f);
-        if (sampleFrames > 0 && gain != 0f)
-        {
-            float[] kick = new float[sampleFrames * channels];
-            for (int i = 0; i < kick.Length; i++)
-            {
-                kick[i] = BinaryPrimitives.ReadInt16LittleEndian(sample.Pcm.AsSpan(i * sizeof(short))) * gain;
-            }
+        float[] kick = new float[sampleFrames * channels];
+        for (int i = 0; i < kick.Length; i++)
+            kick[i] = BinaryPrimitives.ReadInt16LittleEndian(sample.Pcm.AsSpan(i * sizeof(short))) * gain;
 
-            int[] starts = NoteFrames(noteTimesSeconds, sampleRate, totalFrames);
-            float[]? weights = null;
-            RetriggeredKick? retrigger = skipPostProcessing ? null :
-                RetriggeredKick.Prepare(kick, channels, sampleRate, ref starts, out weights);
-            const int blockFrames = 16384;
-            int blockCount = (totalFrames - 1) / blockFrames + 1;
-            int scratchLength = Math.Min(blockFrames, totalFrames) * channels;
-            int fftSize = (int)BitOperations.RoundUpToPowerOf2((uint)(blockFrames + sampleFrames - 1));
-            long fftWork = (long)fftSize * BitOperations.Log2((uint)fftSize) * 18;
-            Lazy<DenseHitsoundMixer>? dense = channels <= 2 && float.IsFinite(gain)
-                ? new(() => new DenseHitsoundMixer(kick, channels, fftSize)) : null;
-            if (blockCount == 1)
+        long[] starts = sampleFrames > 0 && gain != 0f ? NoteFrames(noteTimesSeconds, sampleRate, totalFrames) : [];
+        float[]? weights = null;
+        RetriggeredKick? retrigger = skipPostProcessing ? null :
+            RetriggeredKick.Prepare(kick, channels, sampleRate, ref starts, out weights);
+        int fftSize = (int)BitOperations.RoundUpToPowerOf2((uint)(blockFrames + sampleFrames - 1));
+        long fftWork = (long)fftSize * BitOperations.Log2((uint)fftSize) * 18;
+        Lazy<DenseHitsoundMixer>? dense = channels <= 2 && float.IsFinite(gain)
+            ? new(() => new DenseHitsoundMixer(kick, channels, fftSize)) : null;
+
+        // Slow preview can put hours of silence between kicks. Keep the notes and mix only the requested blocks.
+        const int maxBufferedBytes = 128 * 1024 * 1024;
+        if (totalFrames > maxBufferedBytes / frameBytes)
+            return new DecodedAudio(channels, sampleRate, totalFrames,
+                () => new HitsoundReader(channels, totalFrames, blockFrames, scratchLength, Mix));
+
+        byte[] pcm = new byte[(int)totalFrames * frameBytes];
+        int blockCount = ((int)totalFrames - 1) / blockFrames + 1;
+        if (blockCount == 1)
+            Mix(0, (int)totalFrames, new float[scratchLength], pcm);
+        else if (starts.Length > 0 || retrigger is not null)
+        {
+            Parallel.For(0, blockCount, new ParallelOptions
             {
-                MixBlock(starts, weights, kick, channels, 0, totalFrames, new float[scratchLength], pcm, dense, fftWork, retrigger);
-            }
-            else if (starts.Length > 0)
+                MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8),
+            },
+            () => ArrayPool<float>.Shared.Rent(scratchLength),
+            (block, _, scratch) =>
             {
-                Parallel.For(0, blockCount, new ParallelOptions
-                {
-                    MaxDegreeOfParallelism = Math.Min(Environment.ProcessorCount, 8),
-                },
-                () => ArrayPool<float>.Shared.Rent(scratchLength),
-                (block, _, scratch) =>
-                {
-                    int start = block * blockFrames;
-                    int count = Math.Min(blockFrames, totalFrames - start);
-                    MixBlock(starts, weights, kick, channels, start, count, scratch, pcm, dense, fftWork, retrigger);
-                    return scratch;
-                },
-                scratch => ArrayPool<float>.Shared.Return(scratch));
-            }
+                int start = block * blockFrames;
+                int count = Math.Min(blockFrames, (int)totalFrames - start);
+                Mix(start, count, scratch, pcm.AsSpan(start * frameBytes, count * frameBytes));
+                return scratch;
+            },
+            scratch => ArrayPool<float>.Shared.Return(scratch));
         }
 
         return new DecodedAudio { Pcm = pcm, Channels = channels, SampleRate = sampleRate };
+
+        void Mix(long start, int count, Span<float> scratch, Span<byte> output) =>
+            MixBlock(starts, weights, kick, channels, start, count, scratch, output, dense, fftWork, retrigger);
     }
 
-    private static int[] NoteFrames(IReadOnlyList<double> times, int sampleRate, int totalFrames)
+    private delegate void MixSamples(long start, int count, Span<float> scratch, Span<byte> output);
+
+    private sealed class HitsoundReader(int channels, long totalFrames, int blockFrames, int scratchLength, MixSamples mix)
+        : AudioFrameReader
     {
-        List<int> frames = new(times.Count);
+        private readonly float[] _scratch = new float[scratchLength];
+        private long _position;
+        public override long Position => _position;
+        public override void Seek(long frame) => _position = Math.Clamp(frame, 0, totalFrames);
+        public override void Dispose() { }
+
+        public override int Read(Span<short> samples)
+        {
+            int frames = (int)Math.Min(samples.Length / channels, totalFrames - _position);
+            for (int first = 0; first < frames;)
+            {
+                int count = Math.Min(blockFrames, frames - first);
+                var output = MemoryMarshal.AsBytes(samples.Slice(first * channels, count * channels));
+                output.Clear();
+                mix(_position, count, _scratch, output);
+                _position += count;
+                first += count;
+            }
+            return frames;
+        }
+    }
+
+    private static long[] NoteFrames(IReadOnlyList<double> times, int sampleRate, long totalFrames)
+    {
+        List<long> frames = new(times.Count);
         bool ordered = true;
         foreach (double time in times)
         {
@@ -173,7 +206,7 @@ public static class HitsoundSynth
                 continue;
             }
 
-            int frame = (int)position;
+            long frame = (long)position;
             ordered &= frames.Count == 0 || frame >= frames[^1];
             frames.Add(frame);
         }
@@ -186,13 +219,13 @@ public static class HitsoundSynth
         return frames.ToArray();
     }
 
-    private static void MixBlock(ReadOnlySpan<int> noteFrames, ReadOnlySpan<float> weights, ReadOnlySpan<float> kick, int channels,
-        int start, int count, Span<float> scratch, Span<byte> pcm, Lazy<DenseHitsoundMixer>? dense, long fftWork,
+    private static void MixBlock(ReadOnlySpan<long> noteFrames, ReadOnlySpan<float> weights, ReadOnlySpan<float> kick, int channels,
+        long start, int count, Span<float> scratch, Span<byte> pcm, Lazy<DenseHitsoundMixer>? dense, long fftWork,
         RetriggeredKick? retrigger)
     {
         int kickFrames = kick.Length / channels;
         int note = LowerBound(noteFrames, start - kickFrames + 1);
-        int end = start + count;
+        long end = start + count;
         int lastNote = LowerBound(noteFrames, end);
         int shortHit = retrigger?.FindFirstHit(start, end) ?? -1;
         if (note == lastNote && shortHit < 0)
@@ -209,17 +242,18 @@ public static class HitsoundSynth
             mixedBlock.Clear();
             for (; note < lastNote; note++)
             {
-                int hit = noteFrames[note];
-                int from = Math.Max(start, hit);
-                int length = Math.Min(kickFrames - (from - hit), end - from);
-                AddSamples(kick.Slice((from - hit) * channels, length * channels),
-                    mixedBlock.Slice((from - start) * channels, length * channels), weights.IsEmpty ? 1f : weights[note]);
+                long hit = noteFrames[note];
+                long from = Math.Max(start, hit);
+                int sampleOffset = (int)(from - hit);
+                int length = (int)Math.Min(kickFrames - sampleOffset, end - from);
+                AddSamples(kick.Slice(sampleOffset * channels, length * channels),
+                    mixedBlock.Slice((int)(from - start) * channels, length * channels), weights.IsEmpty ? 1f : weights[note]);
             }
         }
 
         if (shortHit >= 0)
             retrigger!.Mix(shortHit, start, end, mixedBlock);
-        WritePcm(mixedBlock, pcm[(start * channels * sizeof(short))..]);
+        WritePcm(mixedBlock, pcm);
     }
 
     private static void WritePcm(ReadOnlySpan<float> mixed, Span<byte> bytes)
@@ -231,7 +265,7 @@ public static class HitsoundSynth
         }
     }
 
-    private static int LowerBound(ReadOnlySpan<int> frames, int target)
+    private static int LowerBound(ReadOnlySpan<long> frames, long target)
     {
         int lo = 0, hi = frames.Length;
         while (lo < hi)

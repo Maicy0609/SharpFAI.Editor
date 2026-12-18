@@ -12,6 +12,33 @@ namespace SharpFAI.Player.Tests;
 public class TestHitsoundSynth
 {
     [Test]
+    public void PlaybackAtHundredthOfAPercentStreamsHitsBeyondInt32FrameOffsets()
+    {
+        const double rate = .0001;
+        const double lastHit = 20;
+        DecodedAudio hit = HitsoundSynth.SynthesizeTimeline([0, .5], 1)!;
+        DecodedAudio slow = HitsoundSynth.SynthesizeTimeline([0, .5, lastHit], rate)!;
+        long landing = (long)(lastHit / rate * slow.SampleRate);
+        Assert.That(slow.IsStreamed, Is.True);
+        Assert.That(landing, Is.GreaterThan(int.MaxValue));
+
+        using var expected = hit.OpenReader();
+        using var actual = slow.OpenReader();
+        var reference = new short[4096 * hit.Channels];
+        var samples = new short[reference.Length];
+        expected.Seek(hit.SampleRate / 2);
+        Assert.That(expected.Read(reference), Is.EqualTo(4096));
+        Assert.That(reference.Any(sample => sample != 0), Is.True);
+        actual.Seek(landing);
+        Assert.That(actual.Read(samples), Is.EqualTo(4096));
+        Assert.That(samples, Is.EqualTo(reference));
+
+        actual.Seek(landing - 8192);
+        Assert.That(actual.Read(samples), Is.EqualTo(4096));
+        Assert.That(samples.All(sample => sample == 0), Is.True);
+    }
+
+    [Test]
     public void ComposedBranchDrumAddsItsAttackOneMillisecondAfterTheMainDrum()
     {
         var level = new Level(new Dictionary<string, object>

@@ -2,7 +2,7 @@ namespace SharpFAI.Player.Engine.Audio;
 
 internal sealed class RetriggeredKick
 {
-    private readonly record struct Hit(int Start, int Length, float Gain);
+    private readonly record struct Hit(long Start, int Length, float Gain);
 
     private readonly float[] _kick;
     private readonly int _channels;
@@ -25,7 +25,7 @@ internal sealed class RetriggeredKick
         _hits = hits;
     }
 
-    public static RetriggeredKick? Prepare(float[] kick, int channels, int sampleRate, ref int[] starts, out float[]? gains)
+    public static RetriggeredKick? Prepare(float[] kick, int channels, int sampleRate, ref long[] starts, out float[]? gains)
     {
         gains = null;
         int full = Math.Min(Math.Max(1, sampleRate * 48 / 1000), kick.Length / channels);
@@ -37,18 +37,18 @@ internal sealed class RetriggeredKick
             return null;
 
         List<Hit> shortHits = [];
-        List<int> longStarts = [];
+        List<long> longStarts = [];
         List<float> longGains = [];
         for (int i = 0; i < starts.Length;)
         {
-            int start = starts[i];
+            long start = starts[i];
             int next = i + 1;
             while (next < starts.Length && starts[next] == start)
                 next++;
 
             // Coincident hits use the same envelope and sum at the same sample.
             int count = next - i;
-            int gap = next < starts.Length ? starts[next] - start : full;
+            int gap = next < starts.Length ? (int)Math.Min(full, starts[next] - start) : full;
             float blend = SmoothStep((full - gap) / (float)(full - compact));
             if (blend > 0f)
                 shortHits.Add(new Hit(start, gap, count * blend));
@@ -64,7 +64,7 @@ internal sealed class RetriggeredKick
         return new RetriggeredKick(kick, channels, sampleRate, shortHits.ToArray());
     }
 
-    public int FindFirstHit(int start, int end)
+    public int FindFirstHit(long start, long end)
     {
         int lo = 0, hi = _hits.Length;
         while (lo < hi)
@@ -78,7 +78,7 @@ internal sealed class RetriggeredKick
         return lo < _hits.Length && _hits[lo].Start < end ? lo : -1;
     }
 
-    public void Mix(int first, int start, int end, Span<float> destination)
+    public void Mix(int first, long start, long end, Span<float> destination)
     {
         for (int i = first; i < _hits.Length && _hits[i].Start < end; i++)
         {
@@ -91,14 +91,14 @@ internal sealed class RetriggeredKick
             int attackOffset = Math.Min(_attackFrame, Math.Max(0, sourceFrames - hit.Length));
             float gapMs = 1000f * hit.Length / _sampleRate;
             int sourceStart = (int)MathF.Round(attackOffset * SmoothStep((12f - gapMs) / 10f));
-            int from = Math.Max(start - hit.Start, 0);
-            int to = Math.Min(end - hit.Start, hit.Length);
+            int from = (int)Math.Max(start - hit.Start, 0);
+            int to = (int)Math.Min(end - hit.Start, hit.Length);
             for (int frame = from; frame < to; frame++)
             {
                 // A one- or two-sample voice has no interior samples for a fade.
                 float gain = hit.Length < 3 ? hit.Gain :
                     hit.Gain * SmoothStep(frame / attack) * SmoothStep((hit.Length - 1 - frame) / release);
-                int offset = (hit.Start + frame - start) * _channels;
+                int offset = (int)(hit.Start + frame - start) * _channels;
                 int source = (sourceStart + frame) * _channels;
                 for (int channel = 0; channel < _channels; channel++)
                     destination[offset + channel] += _kick[source + channel] * gain;
