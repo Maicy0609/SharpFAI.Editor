@@ -9,7 +9,7 @@
     <RuntimeIdentifier>android-arm64</RuntimeIdentifier>
     <ApplicationId>cn.starray.sharpfai</ApplicationId>
     <ApplicationTitle>SharpFAI Editor</ApplicationTitle>
-    <ApplicationVersion>7</ApplicationVersion>
+    <ApplicationVersion>8</ApplicationVersion>
     <ApplicationDisplayVersion>$(VersionPrefix)</ApplicationDisplayVersion>
     <AndroidPackageFormat>apk</AndroidPackageFormat>
     <!-- APKs installed directly with adb must contain the app, not depend on a previous fast deployment. -->
