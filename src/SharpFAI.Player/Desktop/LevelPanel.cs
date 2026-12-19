@@ -36,8 +36,10 @@ internal sealed unsafe class LevelPanel
                 y = Math.Max(1f, viewport->Pos.y + viewport->Size.y - top),
             }, (int)ImGuiCond.ImGuiCond_Always);
 
+            using var theme = WindowThemeRuntime.Push("关卡##level");
             if (ImGui.Begin("关卡##level", FixedWindowFlags) != 0)
             {
+                WindowThemeRuntime.DrawBackground();
                 if (rendering)
                     ImGui.BeginDisabled();
                 DrawContents(renderer, calibration);
@@ -226,7 +228,7 @@ internal sealed unsafe class LevelPanel
             renderer.HitsoundVolume = hitsound / 100f;
 
         ImGui.SeparatorText("音画校准");
-        AudioCalibrationWindow.DrawDelay(renderer);
+        calibration.DrawDelay(renderer);
         if (ImGui.Button("打开校准场景", default) != 0)
             calibration.Open();
     }

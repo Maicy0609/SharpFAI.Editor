@@ -2,6 +2,7 @@ using ImGui4NET;
 using SharpFAI.Editor.Presentation;
 using SharpFAI.Editor.Storage;
 using SharpFAI.Editor.Widgets;
+using SharpFAI.Player;
 using static SharpFAI.Editor.Widgets.EditorControls;
 
 namespace SharpFAI.Editor;
@@ -147,6 +148,14 @@ internal sealed unsafe partial class EditorWindow
         _ => _glassPreferences.Opacity,
     }, overlay: true);
 
+    private uint GlassSurfaceColor(float opacity)
+    {
+        if (WindowThemeRuntime.ActiveAppearance?.Colors.TryGetValue("WindowBg", out string? value) != true ||
+            !ApplicationThemeColors.TryParse(value, out var color)) return _uiTheme.Packed("GlassTint", opacity);
+        color.w *= opacity * ImGui.GetStyle()->Alpha;
+        return ImGui.ColorConvertFloat4ToU32(in color);
+    }
+
     private void DrawGlassPanelBackdrop(float? opacity = null, bool overlay = false, ImVec4? backgroundOverlay = null)
     {
         var window = ImGui.GetCurrentContext()->CurrentWindow;
@@ -206,7 +215,7 @@ internal sealed unsafe partial class EditorWindow
         float alpha = (opacity ?? (_glassPanelOpacity +
             (_glassPreferences.Opacity - _glassPanelOpacity) * motion.Hover)) * reveal;
         ImDrawList.AddRectFilled(draw, min, max,
-            _uiTheme.Packed("GlassTint", alpha), radius);
+            GlassSurfaceColor(alpha), radius);
         if (backgroundOverlay is { } background)
         {
             background.w *= reveal * ImGui.GetStyle()->Alpha;

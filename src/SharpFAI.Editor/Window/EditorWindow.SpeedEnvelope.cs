@@ -1,4 +1,5 @@
 using ImGui4NET;
+using SharpFAI.Player;
 using OpenTK.Mathematics;
 using SharpFAI.Editor.Chart;
 using SharpFAI.Editor.FreqTrack;
@@ -72,7 +73,9 @@ internal sealed unsafe partial class EditorWindow
         }
         ImGui.SetNextWindowSize(WidgetDraw.V2(700 * _uiScale, 0), (int)ImGuiCond.ImGuiCond_Appearing);
         bool open = true;
-        if (ImGui.BeginPopupModal((L.IsChinese ? "变速包络" : "Speed envelope") + popup, ref open,
+        string title = (L.IsChinese ? "变速包络" : "Speed envelope") + popup;
+        using var theme = WindowThemeRuntime.Push(title);
+        if (ImGui.BeginPopupModal(title, ref open,
                 (int)ImGuiWindowFlags.ImGuiWindowFlags_AlwaysAutoResize) == 0) return;
         if (_speedDocument is not { } document || _speedCurve is not { } curve)
         {
@@ -80,6 +83,7 @@ internal sealed unsafe partial class EditorWindow
             ImGui.EndPopup();
             return;
         }
+        WindowThemeRuntime.DrawBackground();
         var points = curve.Points;
         ImGui.TextUnformatted($"F{curve.First} → F{curve.Last}");
         string ModeName(SpeedCurveMode mode) => mode switch

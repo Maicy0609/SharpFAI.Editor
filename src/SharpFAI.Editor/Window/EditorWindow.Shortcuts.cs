@@ -1,4 +1,5 @@
 using ImGui4NET;
+using SharpFAI.Player;
 using Newtonsoft.Json.Linq;
 using OpenTK.Windowing.GraphicsLibraryFramework;
 using SharpFAI.Editor.Canvas;
@@ -484,8 +485,10 @@ internal sealed unsafe partial class EditorWindow
             ImGui.OpenPopup(popup);
             _openFindComment = false;
         }
+        using var theme = WindowThemeRuntime.Push(popup);
         if (ImGui.BeginPopupModal(popup) == 0)
             return;
+        WindowThemeRuntime.DrawBackground();
         WithActiveTrack(DrawFindCommentContents);
         ImGui.EndPopup();
     }

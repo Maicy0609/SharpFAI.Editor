@@ -40,8 +40,11 @@ internal sealed unsafe class AudioMonitorWindow
         }
 
         ImGui.SetNextWindowSize(WidgetDraw.V2(560, 320), (int)ImGuiCond.ImGuiCond_FirstUseEver);
-        if (ImGui.Begin(L.T("AudioMonitor") + "###audio-monitor", ref IsOpen) != 0)
+        string title = L.T("AudioMonitor") + "###audio-monitor";
+        using var theme = WindowThemeRuntime.Push(title);
+        if (ImGui.Begin(title, ref IsOpen) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             ImGui.SetNextItemWidth(Math.Min(ImGui.GetFontSize() * 8, ImGui.GetContentRegionAvail().x * .45f));
             ImGui.SliderInt(L.T("AudioMonitorPeakCount") + "###audio-peak-count", ref PeakCount, 1,
                 ApplicationSettings.MaxAudioMonitorPeakCount, "%d",

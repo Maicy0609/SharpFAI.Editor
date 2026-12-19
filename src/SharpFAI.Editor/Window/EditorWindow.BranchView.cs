@@ -1,4 +1,5 @@
 using ImGui4NET;
+using SharpFAI.Player;
 using Newtonsoft.Json.Linq;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
@@ -65,9 +66,11 @@ internal sealed unsafe partial class EditorWindow
             ImGui.SetNextWindowFocus();
             _focusBranchCanvas = false;
         }
+        using var theme = WindowThemeRuntime.Push(BranchCanvasWindow);
         bool visible = ImGui.Begin(BranchCanvasWindow, ref _showBranchCanvas) != 0;
         if (visible)
         {
+            WindowThemeRuntime.DrawBackground();
             if (ImGui.IsWindowFocused((int)ImGuiFocusedFlags.ImGuiFocusedFlags_ChildWindows) != 0 ||
                 ImGui.IsWindowHovered(0) != 0 && ImGui.IsMouseClicked(0, 0) != 0)
                 _activeCanvasPane = CanvasPane.Branch;
@@ -209,6 +212,7 @@ internal sealed unsafe partial class EditorWindow
         };
         LevelRenderer renderer = _branchPlayback;
         renderer.ApplyVisualSettings(_applicationSettings);
+        renderer.AudioDelayMs = _applicationSettings.AudioDelayMs;
         renderer.SkipAudio = _applicationSettings.SkipAudio;
         int master = (_applicationSettings.MasterVolume * _auditionVolume + 50) / 100;
         int branchHitsound = _auditionMode == AuditionMode.MusicOnly ? 0 :

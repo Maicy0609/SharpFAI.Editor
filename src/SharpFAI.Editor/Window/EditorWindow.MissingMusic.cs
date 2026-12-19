@@ -76,6 +76,7 @@ internal sealed partial class EditorWindow
             viewport->WorkPos.y + viewport->WorkSize.y * .5f), (int)ImGuiCond.ImGuiCond_Appearing, WidgetDraw.V2(.5f, .5f));
         ImGui.SetNextWindowSize(WidgetDraw.V2(width, 0), (int)ImGuiCond.ImGuiCond_Always);
         bool open = true;
+        using var theme = WindowThemeRuntime.Push(title);
         if (ImGui.BeginPopupModal(title, ref open,
                 (int)(ImGuiWindowFlags.ImGuiWindowFlags_AlwaysAutoResize |
                     ImGuiWindowFlags.ImGuiWindowFlags_NoResize |
@@ -85,6 +86,7 @@ internal sealed partial class EditorWindow
             return;
         }
 
+        WindowThemeRuntime.DrawBackground();
         if (_closeMissingMusicPopup || _missingMusicReference is not { } reference ||
             reference != MusicReference.Read(_document))
         {

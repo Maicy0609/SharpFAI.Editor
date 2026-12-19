@@ -1,4 +1,5 @@
 using ImGui4NET;
+using SharpFAI.Player;
 using SharpFAI.Editor.Presentation;
 using SharpFAI.Editor.Widgets;
 
@@ -84,6 +85,7 @@ internal sealed unsafe partial class EditorWindow
         bool maximized = _glassPreferences.CanvasMaximized;
         bool touch = (ImGui.GetIO()->ConfigFlags & (int)ImGuiConfigFlags.ImGuiConfigFlags_IsTouchScreen) != 0;
         string title = maximized ? MaximizedCanvasWindow : WindowedCanvasWindow;
+        using var theme = WindowThemeRuntime.Push(title, "canvas");
         if (maximized)
         {
             ImGui.SetNextWindowPos(position, (int)ImGuiCond.ImGuiCond_Always, default);
@@ -140,6 +142,7 @@ internal sealed unsafe partial class EditorWindow
         bool visible = ImGui.Begin(title, ref open, flags) != 0;
         if (visible)
         {
+            WindowThemeRuntime.DrawBackground();
             if (maximized) ImGui.BringWindowToDisplayFront(ImGui.GetCurrentContext()->CurrentWindow);
             DrawMainCanvasControls(maximized);
             bool resizeHandle = touch && !maximized && !_glassPreferences.LockLayout &&

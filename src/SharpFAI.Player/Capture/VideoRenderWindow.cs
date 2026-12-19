@@ -52,8 +52,11 @@ internal sealed unsafe class VideoRenderWindow(Func<string, string>? localize = 
 
         bool open = _open;
         int flags = (int)(ImGuiWindowFlags.ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags.ImGuiWindowFlags_NoCollapse);
-        if (ImGui.Begin(Text("VideoRenderTitle", "视频渲染") + "###video-render", ref open, flags) != 0)
+        string title = Text("VideoRenderTitle", "视频渲染") + "###video-render";
+        using var theme = WindowThemeRuntime.Push(title);
+        if (ImGui.Begin(title, ref open, flags) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             if (status.Active)
                 DrawProgress(status, cancel);
             else

@@ -65,6 +65,7 @@ public sealed unsafe partial class ApplicationSettingsWindow
     public bool IsOpen => _opening || _open;
     public ApplicationThemeRuntime? Theme { get; set; }
     public ApplicationThemeSettings? PreviewTheme => IsOpen ? _draft.Theme : null;
+    internal WindowThemes? PreviewWindowThemes => IsOpen ? _draft.WindowThemes : null;
 
     public void BeginFrame(ImGuiIO* io)
     {
@@ -124,9 +125,17 @@ public sealed unsafe partial class ApplicationSettingsWindow
         var flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize |
             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings;
         if (inheritTheme) flags |= ImGuiWindowFlags_NoBackground;
+        var windowTheme = WindowThemeRuntime.Push(Tr("设置", "Settings") + Popup);
         if (ImGui.BeginPopupModal(Popup, (int)flags) != 0)
         {
             drawBackdrop?.Invoke();
+            bool hasBackground = WindowThemeRuntime.DrawBackground();
+            if (hasBackground)
+            {
+                ImVec4 childBackground = *ImGui.GetStyleColorVec4((int)ImGuiCol_ChildBg);
+                childBackground.w *= .65f;
+                ImGui.PushStyleColor((int)ImGuiCol_ChildBg, childBackground);
+            }
             bool childHadKeyboard = _choiceOpen || ImGui.GetIO()->WantTextInput != 0;
             _choiceOpen = false;
             bool close = DrawHeader(editor);
@@ -155,10 +164,12 @@ public sealed unsafe partial class ApplicationSettingsWindow
             }
             DrawFooter(defaults, tryApply, childHadKeyboard, statusAbove, close);
             ApplicationFileDialogs.DrawOverlay?.Invoke();
+            if (hasBackground) ImGui.PopStyleColor();
             ImGui.EndPopup();
         }
         else if (ImGui.IsPopupOpen(Popup) == 0)
             _open = false;
+        windowTheme.Dispose();
         ImGui.PopStyleVar(styleVars);
         if (!inheritTheme) ImGui.PopStyleColor(Palette.Length);
     }
@@ -306,6 +317,11 @@ public sealed unsafe partial class ApplicationSettingsWindow
                     }
                     break;
                 case Page.Audio:
+                    Row(Tr("音画偏移（毫秒）", "Audio/video offset (ms)"));
+                    int audioDelay = _draft.AudioDelayMs;
+                    if (ImGui.InputInt("##audio-video-offset", ref audioDelay, 1, 10) != 0)
+                        Change(_draft with { AudioDelayMs = ApplicationSettings.ClampAudioDelay(audioDelay) });
+                    Note(Tr("正值延后声音，负值提前声音。", "Positive values delay sound. Negative values advance it."));
                     Section(Tr("播放音量", "Playback volume"));
                     if (Percent("master", Tr("主音量", "Master volume"), _draft.MasterVolume, 100, out int master))
                         Change(_draft with { MasterVolume = master });

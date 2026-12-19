@@ -22,6 +22,7 @@ public sealed class TestApplicationSettings
             FirePlanetColor = "#AD15E0", IcePlanetColor = "#39FF88",
             VisibleDecorations = DecorationKinds.Image | DecorationKinds.Planet,
             MasterVolume = 50, MusicVolume = 70, HitsoundVolume = 25, AudioMonitorPeakCount = 8,
+            AudioDelayMs = -125,
             SkipAudio = true, Language = "zh-Hans",
             DecorationTexturePercent = 50, PlanetTrailPercent = 175, UseOriginalPlanetTrail = false,
             DecorationTextureMaxSize = 0,
@@ -45,6 +46,7 @@ public sealed class TestApplicationSettings
         File.WriteAllText(path, """
             {"WindowMode":99,"WindowResolution":{"Width":1920,"Height":0},
              "FrameLimit":10,"MasterVolume":-3,"MusicVolume":101,"HitsoundVolume":63,"Language":"bad",
+             "AudioDelayMs":1500,
              "DecorationTexturePercent":0,"DecorationTextureMaxSize":-1,"PlanetTrailPercent":250,"AudioMonitorPeakCount":12,
              "FirePlanetColor":"a123c9","IcePlanetColor":"invalid","VisibleDecorations":257}
             """);
@@ -53,7 +55,7 @@ public sealed class TestApplicationSettings
         Assert.That(store.Load(), Is.EqualTo(ApplicationSettings.PlayerDefaults with
         {
             MasterVolume = 0, MusicVolume = 100, HitsoundVolume = 63,
-            AudioMonitorPeakCount = 10,
+            AudioMonitorPeakCount = 10, AudioDelayMs = 1000,
             PlanetTrailPercent = 200,
             FirePlanetColor = "#A123C9", VisibleDecorations = DecorationKinds.Image,
         }));

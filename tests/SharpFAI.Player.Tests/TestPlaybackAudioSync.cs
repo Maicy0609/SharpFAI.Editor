@@ -115,9 +115,10 @@ public sealed class TestPlaybackAudioSync
         Assert.That(typeof(LevelRenderer).GetField("_modAudio", PrivateInstance)!.GetValue(renderer), Is.Null);
     }
 
-    [Test]
+    [TestCase(150)]
+    [TestCase(-150)]
     [Explicit("Requires an OpenAL output device. ALSOFT_DRIVERS=null works for unattended tests.")]
-    public void StreamedMusicAndHitsoundsStartTogetherAfterASeekAndAnUnderrun()
+    public void StreamedMusicAndHitsoundsStartTogetherAfterASeekAndAnUnderrun(int delayMs)
     {
         using var decoderReady = new ManualResetEventSlim();
         using var renderer = new LevelRenderer();
@@ -144,6 +145,7 @@ public sealed class TestPlaybackAudioSync
             SetField("_hitsound", hitsound);
             SetField("_hitsoundShiftMs", 80f);
             SetField("_playTime", 2d);
+            renderer.AudioDelayMs = delayMs;
 
             bool Sync() => (bool)typeof(LevelRenderer).GetMethod("SyncAudio", PrivateInstance)!.Invoke(renderer, null)!;
             Assert.That(Sync(), Is.False);
@@ -153,7 +155,7 @@ public sealed class TestPlaybackAudioSync
             SetField("_playTime", 3d);
             SetField("_audioNeedsResync", true);
             Assert.That(Sync(), Is.False);
-            Assert.That(hitsound.Position, Is.EqualTo(3.08).Within(.001));
+            Assert.That(hitsound.Position, Is.EqualTo(3.08 - delayMs / 1000d).Within(.001));
             StartAndVerify();
 
             // Stop the music with unplayed data remaining to exercise the underrun path.

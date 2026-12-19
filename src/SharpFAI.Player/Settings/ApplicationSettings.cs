@@ -37,6 +37,7 @@ public sealed record ApplicationSettings
     public const string DefaultIceColor = "#0000FF";
     internal const int DefaultDecorationTextureMaxSize = 700;
     internal const int MaxAudioMonitorPeakCount = 10;
+    internal const int MaxAudioDelayMs = 1000;
 
     public bool VSync { get; init; }
     public ApplicationWindowMode WindowMode { get; init; }
@@ -46,6 +47,7 @@ public sealed record ApplicationSettings
     public bool AllowSpacePause { get; init; } = true;
     public float UiScale { get; init; } = 1f;
     public ApplicationThemeSettings Theme { get; init; } = new();
+    public WindowThemes WindowThemes { get; init; } = new();
     public bool ShowTimelineTimingEvents { get; init; } = true;
     public bool ShowTimelineEffectEvents { get; init; } = true;
     public string FirePlanetColor { get; init; } = DefaultFireColor;
@@ -62,6 +64,7 @@ public sealed record ApplicationSettings
     public int MasterVolume { get; init; } = 100;
     public int MusicVolume { get; init; } = 100;
     public int HitsoundVolume { get; init; } = 100;
+    public int AudioDelayMs { get; init; }
     public bool SkipHitsoundPostProcessing { get; init; }
     public int AudioMonitorPeakCount { get; init; } = 5;
     public bool SkipAudio { get; init; }
@@ -84,6 +87,7 @@ public sealed record ApplicationSettings
         FrameLimit = FrameLimit is 30 or 60 or 120 or 144 or 240 ? FrameLimit : 0,
         UiScale = float.IsFinite(UiScale) ? Math.Clamp(UiScale, .75f, 2f) : 1f,
         Theme = (Theme ?? new()).Normalize(),
+        WindowThemes = (WindowThemes ?? new()).Normalize(),
         FirePlanetColor = TryParsePlanetColor(FirePlanetColor, out int fire) ? FormatPlanetColor(fire) : DefaultFireColor,
         IcePlanetColor = TryParsePlanetColor(IcePlanetColor, out int ice) ? FormatPlanetColor(ice) : DefaultIceColor,
         VisibleDecorations = VisibleDecorations & DecorationKinds.All,
@@ -93,11 +97,14 @@ public sealed record ApplicationSettings
         MasterVolume = Math.Clamp(MasterVolume, 0, 100),
         MusicVolume = Math.Clamp(MusicVolume, 0, 100),
         HitsoundVolume = Math.Clamp(HitsoundVolume, 0, 100),
+        AudioDelayMs = ClampAudioDelay(AudioDelayMs),
         AudioMonitorPeakCount = Math.Clamp(AudioMonitorPeakCount, 1, MaxAudioMonitorPeakCount),
         Language = Language is "en" or "zh-Hans" ? Language : null,
         SelectionStatistics = SelectionStatistics & SelectionStatisticsFields.All,
         TrackRotationStep = float.IsFinite(TrackRotationStep) ? Math.Clamp(TrackRotationStep, .001f, 360f) : 22.5f,
     };
+
+    internal static int ClampAudioDelay(int milliseconds) => Math.Clamp(milliseconds, -MaxAudioDelayMs, MaxAudioDelayMs);
 
     internal static bool TryParsePlanetColor(string? value, out int rgb)
     {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using ImGui4NET;
+using SharpFAI.Player;
 using Newtonsoft.Json.Linq;
 using OpenTK.Mathematics;
 using SharpFAI.Editor.Canvas;
@@ -130,6 +131,7 @@ internal sealed unsafe partial class EditorWindow
             DrawWindowedMainCanvas();
             return;
         }
+        using var theme = WindowThemeRuntime.Push(CanvasWindow);
         var viewport = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(viewport->Pos, (int)ImGuiCond.ImGuiCond_Always, default);
         ImGui.SetNextWindowSize(viewport->Size, (int)ImGuiCond.ImGuiCond_Always);
@@ -142,6 +144,7 @@ internal sealed unsafe partial class EditorWindow
         bool open = true;
         if (ImGui.Begin(CanvasWindow, ref open, (int)flags) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             ImGui.BringWindowToDisplayBack(ImGui.GetCurrentContext()->CurrentWindow);
             ApplySpeedWheel();
             if (ImGui.IsWindowHovered(0) != 0 && (ImGui.IsMouseClicked(0, 0) != 0 || ImGui.IsMouseClicked(1, 0) != 0))
@@ -172,6 +175,7 @@ internal sealed unsafe partial class EditorWindow
         ImGuiViewport* viewport = ImGui.GetMainViewport();
         ImGui.SetNextWindowPos(viewport->Pos, (int)ImGuiCond.ImGuiCond_Always, default);
         ImGui.SetNextWindowSize(viewport->Size, (int)ImGuiCond.ImGuiCond_Always);
+        using var theme = WindowThemeRuntime.Push(CanvasWindow);
         ImGui.PushStyleVar((int)ImGuiStyleVar.ImGuiStyleVar_WindowPadding, default(ImVec2));
         ImGui.PushStyleVar((int)ImGuiStyleVar.ImGuiStyleVar_WindowBorderSize, 0f);
         const ImGuiWindowFlags flags = ImGuiWindowFlags.ImGuiWindowFlags_NoDecoration |
@@ -181,6 +185,7 @@ internal sealed unsafe partial class EditorWindow
         bool visible = true;
         if (ImGui.Begin("###chart-only", ref visible, (int)flags) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             if (_playbackView == PlaybackView.Edit) DrawEditCanvas();
             else DrawPlaybackCanvas();
         }

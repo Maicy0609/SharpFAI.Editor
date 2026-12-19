@@ -62,10 +62,13 @@ internal sealed unsafe class ApplicationUpdateWindow : IDisposable
         ImVec2 workSize = ImGui.GetMainViewport()->WorkSize;
         float quarterWidth = Math.Clamp(MathF.Floor(Math.Min((workSize.x - 24f) / 4f, (workSize.y - 24f) / 3f)), 1f, 110f);
         ImGui.SetNextWindowSize(new ImVec2 { x = 4f * quarterWidth, y = 3f * quarterWidth });
-        if (ImGui.Begin(Tr("软件更新", "Software Update") + "###application-update", ref _open,
+        string title = Tr("软件更新", "Software Update") + "###application-update";
+        using var theme = WindowThemeRuntime.Push(title);
+        if (ImGui.Begin(title, ref _open,
                 (int)(ImGuiWindowFlags.ImGuiWindowFlags_NoResize | ImGuiWindowFlags.ImGuiWindowFlags_NoCollapse |
                     ImGuiWindowFlags.ImGuiWindowFlags_NoDocking)) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             ImGui.TextUnformatted(Tr("当前版本 ", "Current version ") + ApplicationUpdater.CurrentVersion);
             if (_error is not null) ImGui.TextWrapped(_error);
             string? installHint = !ApplicationUpdater.CanInstall

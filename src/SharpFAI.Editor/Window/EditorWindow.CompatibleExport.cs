@@ -77,7 +77,9 @@ internal sealed unsafe partial class EditorWindow
             _openCompatibleExport = false;
             ImGui.OpenPopup(title);
         }
+        using var theme = WindowThemeRuntime.Push(title);
         if (ImGui.BeginPopupModal(title, 0) == 0) return;
+        WindowThemeRuntime.DrawBackground();
         if (_closeCompatibleExport)
         {
             _closeCompatibleExport = false;

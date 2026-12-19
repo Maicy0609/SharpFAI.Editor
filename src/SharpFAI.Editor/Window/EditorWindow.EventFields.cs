@@ -183,9 +183,11 @@ internal sealed unsafe partial class EditorWindow
                 ImGui.PopTextWrapPos();
             }
         }
+        using var theme = WindowThemeRuntime.Push(title + popupId, "event-text-editor");
         if (ImGui.BeginPopupModal(title + popupId, (int)ImGuiWindowFlags.ImGuiWindowFlags_AlwaysAutoResize) == 0)
             return null;
 
+        WindowThemeRuntime.DrawBackground();
         JToken? updated = null;
         if (_multilineBinding is null || !SameBinding(_multilineBinding, binding) || _multilineVersion != _document.ChangeVersion)
         {

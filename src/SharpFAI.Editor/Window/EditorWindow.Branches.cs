@@ -1,5 +1,6 @@
 using System.Globalization;
 using ImGui4NET;
+using SharpFAI.Player;
 using Newtonsoft.Json.Linq;
 using SharpFAI.Editor.Chart;
 using SharpFAI.Editor.Chart.Branches;
@@ -166,6 +167,7 @@ internal sealed unsafe partial class EditorWindow
             (int)placement);
         ImGui.SetNextWindowPos(WidgetDraw.V2(origin.x + bounds.Width - bounds.Margin - width,
             origin.y + bounds.ContentTop), (int)placement, default);
+        using var theme = WindowThemeRuntime.Push(BranchWindow);
         if (!BeginFramedSidePanel(BranchWindow, ref _showBranches))
             return;
 
@@ -299,8 +301,10 @@ internal sealed unsafe partial class EditorWindow
         }
 
         string deleteTitle = L.IsChinese ? "删除分轨###delete-branch" : "Delete branch###delete-branch";
+        using (WindowThemeRuntime.Push(deleteTitle))
         if (ImGui.BeginPopupModal(deleteTitle) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             BranchTrack? pending = _deleteBranchId is null ? null : main.FindBranch(_deleteBranchId);
             ImGui.TextUnformatted(pending is null ? "" : L.IsChinese
                 ? $"确定删除“{pending.Name}”？"

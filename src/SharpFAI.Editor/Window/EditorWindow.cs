@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using ImGui4NET;
+using SharpFAI.Player;
 using SharpFAI.Editor.Canvas;
 using SharpFAI.Editor.Chart;
 using SharpFAI.Editor.Chart.Branches;
@@ -207,6 +208,8 @@ internal sealed unsafe partial class EditorWindow : EditorPlatformHost
         if (!_uiTheme.Settings.Metrics.ContainsKey("ScrollbarSize")) ImGui.GetStyle()->ScrollbarSize = Math.Max(18f * UiScale * _uiScale, 18f);
         if (!_uiTheme.Settings.Metrics.ContainsKey("GrabMinSize")) ImGui.GetStyle()->GrabMinSize = Math.Max(10f * UiScale * _uiScale, 10f);
         ImGui.NewFrame();
+        using var windowThemes = _windowThemes.BeginFrame(_settingsWindow.PreviewWindowThemes ?? _applicationSettings.WindowThemes,
+            UiScale * _uiScale);
         BeginGlassFrame();
         ProcessExternalOpenRequests();
         if (_closeRequested)
@@ -477,6 +480,7 @@ internal sealed unsafe partial class EditorWindow : EditorPlatformHost
         _runtimePerformance.Dispose();
         _uiShaderRenderer.Dispose();
         _glassBackdrop.Dispose();
+        _windowThemes.Dispose();
         #if !ANDROID
         if (_backendInitialized)
             ImGui_ImplOpenGL3.Shutdown();
@@ -971,8 +975,10 @@ internal sealed unsafe partial class EditorWindow : EditorPlatformHost
             ImGui.SetNextWindowFocus();
             _openFindFloor = false;
         }
+        using (WindowThemeRuntime.Push(L.T("FindFloor"), "find-floor"))
         if (ImGui.BeginPopupModal(L.T("FindFloor")) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             bool valid = DrawIntegerExpression(L.T("FloorNumber"), ref _findFloor, ref _findFloorDraft, 10, out bool submitted);
             ImGui.BeginDisabled((byte)(valid ? 0 : 1));
             bool locate = ImGui.Button(L.T("Locate"), default) != 0;
@@ -992,8 +998,10 @@ internal sealed unsafe partial class EditorWindow : EditorPlatformHost
             ImGui.OpenPopup(L.T("Unsaved"));
             _openConfirm = false;
         }
+        using (WindowThemeRuntime.Push(L.T("Unsaved"), "unsaved"))
         if (ImGui.BeginPopupModal(L.T("Unsaved")) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             ImGui.TextUnformatted(L.T("SavePrompt"));
             bool save = ImGui.Button(L.T("Save"), default) != 0;
             ImGui.SameLine();
@@ -1011,8 +1019,10 @@ internal sealed unsafe partial class EditorWindow : EditorPlatformHost
             ImGui.OpenPopup(L.T("Error"));
             _openError = false;
         }
+        using (WindowThemeRuntime.Push(L.T("Error"), "error"))
         if (ImGui.BeginPopupModal(L.T("Error")) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             ImGui.TextUnformatted(_error);
             if (ImGui.Button(L.T("Ok"), default) != 0)
             {

@@ -111,6 +111,7 @@ internal sealed class ImGuiFileDialog(IFileDialogStorage storage, float density)
             ImGuiWindowFlags.ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags.ImGuiWindowFlags_NoDocking;
         bool open = true;
+        using var theme = WindowThemeRuntime.Push(windowId, "file-dialog");
         var padding = ImGui.GetStyle()->FramePadding;
         ImGui.PushStyleVar((int)ImGuiStyleVar.ImGuiStyleVar_FramePadding,
             V2(Math.Max(padding.x, 8 * density), Math.Max(padding.y, 7 * density)));
@@ -123,6 +124,7 @@ internal sealed class ImGuiFileDialog(IFileDialogStorage storage, float density)
                 Finish(null);
             return;
         }
+        WindowThemeRuntime.DrawBackground();
         if (_finishRequested)
         {
             ImGui.CloseCurrentPopup();

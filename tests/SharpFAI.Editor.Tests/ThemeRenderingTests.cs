@@ -49,10 +49,30 @@ public sealed class ThemeRenderingTests
                 .WithMetric("SettingsWidth", 1000).WithMetric("SettingsHeight", 700);
             settings.Open(original);
             SetSettings("_page", Enum.Parse(typeof(ApplicationSettingsWindow).GetNestedType("Page", BindingFlags.NonPublic)!, "Theme"));
-            SetSettings("_draft", original with { Theme = theme });
+            string backgroundPath = Path.Combine(directory, "window-background.png");
+            using (var background = new Image<Rgba32>(240, 100, new Rgba32(12, 86, 145)))
+                background.SaveAsPng(backgroundPath);
+            var windowThemes = original.WindowThemes.With("application-settings", new WindowTheme
+            {
+                Appearance = new ApplicationThemeSettings().WithMetric("WindowRounding", 28).WithColor("CheckMark", "#EE7711FF"),
+                BackgroundImage = backgroundPath,
+                BackgroundOpacity = 65,
+            });
+            SetSettings("_themeWindow", "application-settings");
+            SetSettings("_draft", original with { Theme = theme, WindowThemes = windowThemes });
             Frames();
             Assert.That(Get<ApplicationSettings>("_applicationSettings"), Is.EqualTo(original), "Preview must not commit settings.");
             Assert.That(ImGui.GetStyle()->WindowRounding, Is.EqualTo(22 * (touch ? 2 : 1)));
+            var settingsPopup = ImGui.FindWindowByName("###application-settings");
+            Assert.That(settingsPopup == null, Is.False);
+            Assert.That(settingsPopup->WindowRounding, Is.EqualTo(28 * (touch ? 2 : 1)));
+            var image = Get<WindowThemeRuntime>("_windowThemes").GetBackground(backgroundPath);
+            Assert.That(image.Texture, Is.GreaterThan(0));
+            Assert.That(settingsPopup->DrawList->CmdBuffer.Data != null, Is.True);
+            var commands = new ReadOnlySpan<ImDrawCmd>(settingsPopup->DrawList->CmdBuffer.Data, settingsPopup->DrawList->CmdBuffer.Size);
+            bool painted = false;
+            foreach (var command in commands) painted |= command.TexRef._TexID == (uint)image.Texture;
+            Assert.That(painted, Is.True, "The image must be submitted on the window draw list.");
             Save("colors-preview.png");
             SetSettings("_themeSection", "Metrics");
             Frames();

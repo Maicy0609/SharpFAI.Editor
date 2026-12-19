@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using ImGui4NET;
+using SharpFAI.Player;
 using Newtonsoft.Json.Linq;
 using SharpFAI.Editor.Chart;
 using SharpFAI.Editor.Chart.Branches;
@@ -29,6 +30,7 @@ internal sealed unsafe partial class EditorWindow
 
     private void DrawSettings()
     {
+        using var theme = WindowThemeRuntime.Push(SettingsWindow);
         if (!_showSettings || !BeginFramedSidePanel(SettingsWindow, ref _showSettings))
             return;
         if (ImGui.BeginTabBar("##settings-tabs",
@@ -76,6 +78,7 @@ internal sealed unsafe partial class EditorWindow
             ImGui.SetNextWindowFocus();
             _focusDecorations = false;
         }
+        using var theme = WindowThemeRuntime.Push(DecorationsWindow);
         if (BeginFramedSidePanel(DecorationsWindow, ref _showDecorations))
         {
             ImGui.SetNextItemWidth(-1);
@@ -332,6 +335,7 @@ internal sealed unsafe partial class EditorWindow
     {
         if (!_showInspector)
             return;
+        using var theme = WindowThemeRuntime.Push(InspectorWindow);
         if (BeginFramedSidePanel(InspectorWindow, ref _showInspector))
         {
             if (_inspectDecoration && _decoration is { Parent: not null } decoration)
@@ -543,6 +547,7 @@ internal sealed unsafe partial class EditorWindow
         const ImGuiTableFlags layoutFlags = ImGuiTableFlags.ImGuiTableFlags_BordersOuter |
             ImGuiTableFlags.ImGuiTableFlags_BordersInnerV |
             ImGuiTableFlags.ImGuiTableFlags_NoSavedSettings;
+        using var theme = WindowThemeRuntime.Push(PaletteWindow);
         float inset = PanelInset;
         if (BeginInsetPanel(PaletteWindow, ref open))
         {
@@ -1115,7 +1120,11 @@ internal sealed unsafe partial class EditorWindow
         }
         bool visible = ImGui.Begin(title, ref open, flags) != 0;
         if (!_glassPreferences.WindowedCanvas) ImGui.PopStyleColor(3);
-        if (visible) DrawGlassPanelBackdrop();
+        if (visible)
+        {
+            DrawGlassPanelBackdrop();
+            WindowThemeRuntime.DrawBackground();
+        }
         return visible;
     }
 
@@ -1174,7 +1183,9 @@ internal sealed unsafe partial class EditorWindow
     {
         if (!_showShortcuts)
             return;
-        if (BeginPanel(L.T("Shortcuts") + "###shortcuts", ref _showShortcuts))
+        string title = L.T("Shortcuts") + "###shortcuts";
+        using var theme = WindowThemeRuntime.Push(title);
+        if (BeginPanel(title, ref _showShortcuts))
         {
             foreach (string row in new[] { "HelpTiles", "HelpSelect", "HelpDelete", "HelpClipboard", "HelpClipboardModifiers",
                 "HelpTransforms", "HelpEvents", "HelpEventPages", "HelpPalette", "HelpCamera", "HelpFreeAngle",

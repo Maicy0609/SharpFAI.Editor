@@ -1,4 +1,5 @@
 using ImGui4NET;
+using SharpFAI.Player;
 using Newtonsoft.Json.Linq;
 using SharpFAI.Editor.Inspector;
 using SharpFAI.Editor.Presentation;
@@ -30,6 +31,7 @@ internal sealed unsafe partial class EditorWindow
             _focusParticle = false;
         }
         ImGui.SetNextWindowSize(WidgetDraw.V2(500, 470), (int)ImGuiCond.ImGuiCond_FirstUseEver);
+        using var theme = WindowThemeRuntime.Push(ParticleWindow);
         if (BeginPanel(ParticleWindow, ref _showParticle))
         {
             ImGui.TextUnformatted(DecorationName(particle));

@@ -1,5 +1,6 @@
 using System.Globalization;
 using ImGui4NET;
+using SharpFAI.Player;
 using SharpFAI.Editor.Chart;
 using SharpFAI.Editor.Chart.Branches;
 using SharpFAI.Editor.FreqTrack;
@@ -30,12 +31,14 @@ internal sealed unsafe partial class EditorWindow
         if (!_showFreqTrack)
             return;
         ImGui.SetNextWindowSize(WidgetDraw.V2(480, 540), (int)ImGuiCond.ImGuiCond_FirstUseEver);
+        using var theme = WindowThemeRuntime.Push(FreqTrackWindow);
         if (ImGui.Begin(FreqTrackWindow, ref _showFreqTrack) == 0)
         {
             ImGui.End();
             return;
         }
 
+        WindowThemeRuntime.DrawBackground();
         EditorDocument document = ActiveFrequencyDocument;
         int floor = ActiveFrequencyFloor;
         bool selected = ActiveFrequencySelection;

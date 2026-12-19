@@ -34,8 +34,11 @@ internal sealed unsafe class PlaybackPerformanceWindow(Func<string, string>? loc
         bool open = IsOpen;
         ImGui.SetNextWindowSize(new ImVec2 { x = runtime is null ? 560 : 680, y = runtime is null ? 310 : 440 },
             (int)ImGuiCond.ImGuiCond_FirstUseEver);
-        if (ImGui.Begin(Text("PlaybackPerformance", "播放性能") + "###playback-performance", ref open) != 0)
+        string title = Text("PlaybackPerformance", "播放性能") + "###playback-performance";
+        using var theme = WindowThemeRuntime.Push(title);
+        if (ImGui.Begin(title, ref open) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             if (runtime is not null)
             {
                 ImGui.SeparatorText(Text("PerformanceLive", "实时资源"));

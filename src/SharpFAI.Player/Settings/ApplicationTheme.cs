@@ -231,21 +231,8 @@ public sealed unsafe class ApplicationThemeRuntime
             _source = settings;
             Settings = settings.Normalize();
             _defaults.CopyTo(new Span<ImVec4>(&ImGui.GetStyle()->Colors, _defaults.Length));
-            if (Settings.Preset == "Light") ImGui.StyleColorsLight();
-            else if (Settings.Preset is "Dark" or "HighContrast") ImGui.StyleColorsDark();
             var colors = new Span<ImVec4>(&ImGui.GetStyle()->Colors, _defaults.Length);
-            // Retain transparent host menus so presets do not cover glass surfaces.
-            if (_defaults[(int)ImGuiCol.ImGuiCol_MenuBarBg].w == 0)
-                colors[(int)ImGuiCol.ImGuiCol_MenuBarBg] = default;
-            if (Settings.Preset == "Light") colors[(int)ImGuiCol.ImGuiCol_TextDisabled] = Parse("#425066FF");
-            if (Settings.Preset == "HighContrast")
-            {
-                colors[(int)ImGuiCol.ImGuiCol_Text] = Parse("#FFFFFFFF");
-                colors[(int)ImGuiCol.ImGuiCol_TextDisabled] = Parse("#BFBFBFFF");
-                colors[(int)ImGuiCol.ImGuiCol_WindowBg] = colors[(int)ImGuiCol.ImGuiCol_PopupBg] = Parse("#000000FF");
-                colors[(int)ImGuiCol.ImGuiCol_Border] = Parse("#FFFFFFFF");
-                colors[(int)ImGuiCol.ImGuiCol_CheckMark] = colors[(int)ImGuiCol.ImGuiCol_SliderGrabActive] = Parse("#FFFF00FF");
-            }
+            ApplyPreset(ImGui.GetStyle(), Settings.Preset);
             foreach (var (id, value) in Settings.Colors)
                 if (ApplicationThemeColors.Find(id)?.Style is { } role) colors[(int)role] = Parse(value);
             _resolved = colors.ToArray();
@@ -260,10 +247,31 @@ public sealed unsafe class ApplicationThemeRuntime
     }
 
     public ImVec4 Color(ImGuiCol role) => _resolved[(int)role];
-    public ImVec4 Custom(string id) => _custom.TryGetValue(id, out var color) ? color : ApplicationThemeColors.Custom(Settings, id);
-    public float Metric(string id) => Settings.Metrics.TryGetValue(id, out float chosen) ? chosen :
+    public ImVec4 Custom(string id) => WindowThemeRuntime.ActiveAppearance is { } appearance &&
+        (appearance.Preset != "Default" || appearance.Colors.ContainsKey(id)) ? ApplicationThemeColors.Custom(appearance, id) : GlobalCustom(id);
+    internal ImVec4 GlobalCustom(string id) => _custom.TryGetValue(id, out var color) ? color : ApplicationThemeColors.Custom(Settings, id);
+    internal float GlobalMetric(string id) => Settings.Metrics.TryGetValue(id, out float chosen) ? chosen :
         _defaultMetrics.TryGetValue(id, out float original) ? original / _scale : ApplicationThemeMetrics.Find(id)?.Default ?? 0;
-    public float Size(string id, float fallback) => Settings.Metrics.TryGetValue(id, out float chosen) ? chosen * _scale : fallback;
+    internal static void ApplyPreset(ImGuiStyle* style, string preset)
+    {
+        var colors = new Span<ImVec4>(&style->Colors, (int)ImGuiCol.ImGuiCol_COUNT);
+        bool transparentMenu = colors[(int)ImGuiCol.ImGuiCol_MenuBarBg].w == 0;
+        if (preset == "Light") ImGui.StyleColorsLight(ref *style);
+        else if (preset is "Dark" or "HighContrast") ImGui.StyleColorsDark(ref *style);
+        if (transparentMenu) colors[(int)ImGuiCol.ImGuiCol_MenuBarBg] = default;
+        if (preset == "Light") colors[(int)ImGuiCol.ImGuiCol_TextDisabled] = Parse("#425066FF");
+        if (preset != "HighContrast") return;
+        colors[(int)ImGuiCol.ImGuiCol_Text] = Parse("#FFFFFFFF");
+        colors[(int)ImGuiCol.ImGuiCol_TextDisabled] = Parse("#BFBFBFFF");
+        colors[(int)ImGuiCol.ImGuiCol_WindowBg] = colors[(int)ImGuiCol.ImGuiCol_PopupBg] = Parse("#000000FF");
+        colors[(int)ImGuiCol.ImGuiCol_Border] = Parse("#FFFFFFFF");
+        colors[(int)ImGuiCol.ImGuiCol_CheckMark] = colors[(int)ImGuiCol.ImGuiCol_SliderGrabActive] = Parse("#FFFF00FF");
+    }
+    public float Metric(string id) => WindowThemeRuntime.ActiveAppearance?.Metrics.TryGetValue(id, out float chosen) == true
+        ? chosen : GlobalMetric(id);
+    public float Size(string id, float fallback) =>
+        WindowThemeRuntime.ActiveAppearance?.Metrics.TryGetValue(id, out float chosen) == true ||
+        Settings.Metrics.TryGetValue(id, out chosen) ? chosen * _scale : fallback;
     public uint Packed(string id, float alpha = 1)
     {
         var color = Custom(id);

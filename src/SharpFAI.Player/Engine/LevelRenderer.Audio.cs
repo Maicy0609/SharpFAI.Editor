@@ -423,7 +423,6 @@ public sealed unsafe partial class LevelRenderer
     /// <summary>Manual hitsound offset against the music, in milliseconds.</summary>
     public float HitsoundShiftMs => _hitsoundShiftMs;
 
-    private const int MaxAudioDelayMs = 1000;
     private int _audioDelayMs;
 
     private double AudioClockShift => -_audioDelayMs / 1000.0 * _pitch;
@@ -434,7 +433,7 @@ public sealed unsafe partial class LevelRenderer
         get => _audioDelayMs;
         set
         {
-            int delay = Math.Clamp(value, -MaxAudioDelayMs, MaxAudioDelayMs);
+            int delay = ApplicationSettings.ClampAudioDelay(value);
             if (delay == _audioDelayMs)
                 return;
 

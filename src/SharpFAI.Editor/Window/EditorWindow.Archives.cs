@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using ImGui4NET;
+using SharpFAI.Player;
 using SharpFAI.Editor.Presentation;
 using SharpFAI.Editor.Storage;
 using SharpFAI.Editor.Widgets;
@@ -61,9 +62,11 @@ internal sealed unsafe partial class EditorWindow
             ImGui.OpenPopup(title);
             _openArchivePicker = false;
         }
+        using var theme = WindowThemeRuntime.Push(title);
         if (ImGui.BeginPopupModal(title) == 0)
             return;
 
+        WindowThemeRuntime.DrawBackground();
         string? selection = null;
         float height = Math.Clamp(archive.Levels.Count, 3, 10) * ImGui.GetFrameHeightWithSpacing();
         if (ImGui.BeginChild("##archive-levels", WidgetDraw.V2(600, height), 0,

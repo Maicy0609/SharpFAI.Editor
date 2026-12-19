@@ -374,6 +374,7 @@ internal sealed unsafe partial class PlayerWindow : GameWindow
         _renderer.Dispose();
         AudioEngine.Shutdown();
         _modUi?.Shutdown();
+        _windowThemes.Dispose();
 
         if (_context != null)
         {
@@ -524,6 +525,7 @@ internal sealed unsafe partial class PlayerWindow : GameWindow
         _settingsWindow.BeginFrame(io);
         _uiTheme.Apply(_settingsWindow.PreviewTheme ?? _applicationSettings.Theme);
         ImGui.NewFrame();
+        using var windowThemes = _windowThemes.BeginFrame(_settingsWindow.PreviewWindowThemes ?? _applicationSettings.WindowThemes);
         _modUi?.HandleShortcuts(rendering || _settingsWindow.IsOpen || _audioCalibration.IsOpen || _renderer.ManualPlayEnabled);
 
         float menuBottom = DrawMenuBar(rendering);

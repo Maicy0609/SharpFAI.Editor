@@ -28,12 +28,15 @@ internal sealed partial class EditorWindow
         ImGui.SetNextWindowSize(WidgetDraw.V2(430, 0), (int)ImGuiCond.ImGuiCond_Appearing);
 
         bool open = true;
-        if (ImGui.BeginPopupModal(L.T("About") + AboutPopup, ref open,
+        string title = L.T("About") + AboutPopup;
+        using var theme = WindowThemeRuntime.Push(title);
+        if (ImGui.BeginPopupModal(title, ref open,
                 (int)(ImGuiWindowFlags.ImGuiWindowFlags_AlwaysAutoResize |
                     ImGuiWindowFlags.ImGuiWindowFlags_NoResize |
                     ImGuiWindowFlags.ImGuiWindowFlags_NoSavedSettings)) == 0)
             return;
 
+        WindowThemeRuntime.DrawBackground();
         ImGui.TextUnformatted("SharpFAI Editor");
         ImGui.TextDisabled(string.Format(L.T("AboutVersion"), ApplicationUpdater.CurrentVersion));
         ImGui.Separator();

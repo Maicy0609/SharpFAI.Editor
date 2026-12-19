@@ -12,6 +12,7 @@ internal sealed unsafe partial class EditorWindow
     private readonly ApplicationSettingsStore _settingsStore = ApplicationSettingsStore.ForApplication(editor: true);
     private readonly ApplicationSettingsWindow _settingsWindow = new();
     private readonly ApplicationThemeRuntime _uiTheme = new();
+    private readonly WindowThemeRuntime _windowThemes = new();
     private readonly AudioCalibrationWindow _audioCalibration = new();
     private readonly ApplicationWindowModeController _windowMode = new();
     private readonly DisplayFrameLimit _displayFrameLimit = new();
@@ -22,6 +23,7 @@ internal sealed unsafe partial class EditorWindow
     private void LoadApplicationSettings()
     {
         _applicationSettings = _settingsStore.Load();
+        _audioCalibration.DelayChanged += SaveCalibratedAudioDelay;
         _audioMonitor.PeakCount = _applicationSettings.AudioMonitorPeakCount;
         if (_commandLineLanguage is not null)
             _applicationSettings = _applicationSettings with { Language = L.IsChinese ? "zh-Hans" : "en" };
@@ -41,6 +43,16 @@ internal sealed unsafe partial class EditorWindow
         _audioCalibration.SetOutputVolume(_applicationSettings.MasterVolume);
         if (_playback is { } renderer)
             ApplyPreviewSettings(renderer);
+        if (_multiTrackPreview is { } multiTrack)
+            multiTrack.AudioDelayMs = _applicationSettings.AudioDelayMs;
+    }
+
+    private void SaveCalibratedAudioDelay(int milliseconds)
+    {
+        _applicationSettings = _applicationSettings with { AudioDelayMs = milliseconds };
+        if (_multiTrackPreview is { } multiTrack)
+            multiTrack.AudioDelayMs = milliseconds;
+        _settingsStore.TrySave(_applicationSettings);
     }
 
     private void ApplyPendingApplicationSettings()
@@ -66,6 +78,7 @@ internal sealed unsafe partial class EditorWindow
     private void ApplyPreviewSettings(Player.Engine.LevelRenderer renderer)
     {
         renderer.ApplyVisualSettings(_applicationSettings);
+        renderer.AudioDelayMs = _applicationSettings.AudioDelayMs;
         renderer.SkipAudio = _applicationSettings.SkipAudio;
         ApplyPreviewAudioVolumes(renderer);
     }
@@ -89,6 +102,12 @@ internal sealed unsafe partial class EditorWindow
             ReleasePlaybackInput();
             PauseToPreview();
         }
+        foreach (string title in new[] { SettingsWindow, DecorationsWindow, InspectorWindow, PaletteWindow,
+                     BranchWindow, BranchCanvasWindow, MultiTrackWindow, CanvasWindow, ParticleWindow, FreqTrackWindow,
+                     L.T("Shortcuts") + "###shortcuts", L.T("AudioMonitor") + "###audio-monitor",
+                     L.T("PlaybackPerformance") + "###playback-performance", L.T("VideoRenderTitle") + "###video-render",
+                     L.T("AudioCalibration") + "###audio-calibration", L.T("About") + AboutPopup })
+            _windowThemes.Register(title);
         _settingsWindow.Open(_applicationSettings);
     }
 

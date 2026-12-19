@@ -1,4 +1,5 @@
 using ImGui4NET;
+using SharpFAI.Player;
 using Newtonsoft.Json.Linq;
 using OpenTK.Graphics.OpenGL4;
 using OpenTK.Mathematics;
@@ -88,6 +89,7 @@ internal sealed unsafe partial class EditorWindow
         }
         ImGui.SetNextWindowSize(WidgetDraw.V2(980 * _uiScale, 620 * _uiScale),
             (int)ImGuiCond.ImGuiCond_FirstUseEver);
+        using var theme = WindowThemeRuntime.Push(MultiTrackWindow);
         bool visible = ImGui.Begin(MultiTrackWindow, ref _showMultiTrackWindow) != 0;
         _multiTrackWindowFocused = ImGui.IsWindowFocused((int)ImGuiFocusedFlags.ImGuiFocusedFlags_RootAndChildWindows) != 0;
         if (!visible)
@@ -100,6 +102,7 @@ internal sealed unsafe partial class EditorWindow
             return;
         }
 
+        WindowThemeRuntime.DrawBackground();
         EditorDocument document = _branchMain ?? _document;
         if (_multiTrackPendingRevision is { } previous && previous.Document != document)
             DisposeMultiTrackPreview();
@@ -360,6 +363,7 @@ internal sealed unsafe partial class EditorWindow
                 ModTarget = UiHost.Editor,
             };
             _multiTrackPreview.ApplyVisualSettings(_applicationSettings);
+            _multiTrackPreview.AudioDelayMs = _applicationSettings.AudioDelayMs;
             _multiTrackPreview.SkipAudio = revision.SkipAudio;
             int master = (_applicationSettings.MasterVolume * _auditionVolume + 50) / 100;
             _multiTrackPreview.SetPlaybackOutputVolumes(master, _applicationSettings.MusicVolume,

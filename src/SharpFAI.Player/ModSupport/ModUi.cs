@@ -518,6 +518,7 @@ internal sealed class ModUi : IModWindowOperations, IUiDialogs, IMainWindowServi
             }
             int flags = Host.Target != UiHost.Editor || descriptor.Kind != ToolWindowKind.Dockable
                 ? (int)ImGuiWindowFlags.ImGuiWindowFlags_NoDocking : 0;
+            using var theme = WindowThemeRuntime.Push(label);
             bool visible = (modal ? ImGui.BeginPopupModal(label, ref open, flags) : ImGui.Begin(label, ref open, flags)) != 0;
             bool focused = visible && ImGui.IsWindowFocused(0) != 0;
             HasFocus |= focused;
@@ -525,6 +526,7 @@ internal sealed class ModUi : IModWindowOperations, IUiDialogs, IMainWindowServi
             _windowStates[pair.Key] = window.State;
             if (visible)
             {
+                WindowThemeRuntime.DrawBackground();
                 try
                 {
                     if (blocked || window.Action is { IsCompleted: false }) ImGui.BeginDisabled();
@@ -821,7 +823,9 @@ internal sealed class ModUi : IModWindowOperations, IUiDialogs, IMainWindowServi
         if (_dialog is not { } dialog) return;
         string name = Label(dialog.Title, "mod.dialog");
         if (!_dialogOpened) { ImGui.OpenPopup(name); _dialogOpened = true; }
+        using var theme = WindowThemeRuntime.Push(name);
         if (ImGui.BeginPopupModal(name, 0) == 0) return;
+        WindowThemeRuntime.DrawBackground();
         ImGui.TextUnformatted(dialog.Message);
         bool accepted = ImGui.Button(Tr("确认", "OK"), default) != 0;
         ImGui.SameLine();
@@ -910,8 +914,10 @@ internal sealed class ModUi : IModWindowOperations, IUiDialogs, IMainWindowServi
         // The popup ID must be resolved outside the per-Mod PushID scope on both calls.
         if (_confirmation != previousConfirmation)
             ImGui.OpenPopup(popup);
+        using var theme = WindowThemeRuntime.Push(Tr("Mod 确认", "Mod confirmation") + popup);
         if (ImGui.BeginPopupModal(popup, 0) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             if (_confirmation is { } confirmation)
             {
                 ImGui.TextUnformatted(confirmation.Title);

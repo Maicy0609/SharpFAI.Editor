@@ -20,6 +20,7 @@ internal sealed unsafe class AudioCalibrationWindow : IDisposable
 
     public bool IsOpen => _opening || _open;
     public bool IsMeasuring { get; private set; }
+    public event Action<int>? DelayChanged;
 
     public void Open() => _opening = true;
 
@@ -34,7 +35,7 @@ internal sealed unsafe class AudioCalibrationWindow : IDisposable
         if (!IsMeasuring || _clicks is not { IsPlaying: true } clicks || _measurement.AddTap(clicks.Position) is not int delay)
             return;
 
-        renderer.AudioDelayMs = delay;
+        SetDelay(renderer, delay);
         _measuredDelay = delay;
         IsMeasuring = false;
     }
@@ -67,8 +68,10 @@ internal sealed unsafe class AudioCalibrationWindow : IDisposable
 
         bool open = _open;
         int flags = (int)(ImGuiWindowFlags.ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags.ImGuiWindowFlags_NoSavedSettings);
+        using var theme = WindowThemeRuntime.Push(title);
         if (ImGui.BeginPopupModal(title, ref open, flags) != 0)
         {
+            WindowThemeRuntime.DrawBackground();
             bool available = _clicks is { IsLoaded: true };
             ImGui.TextUnformatted(IsMeasuring
                 ? Tr(chinese, "跟着节拍按空格，前两拍用于准备。", "Press Space on each beat. The first two beats are for practice.")
@@ -127,16 +130,24 @@ internal sealed unsafe class AudioCalibrationWindow : IDisposable
 
     private static string Tr(bool chinese, string zh, string en) => chinese ? zh : en;
 
-    internal static void DrawDelay(LevelRenderer renderer, bool chinese = true)
+    internal void DrawDelay(LevelRenderer renderer, bool chinese = true)
     {
         ImGui.TextUnformatted(Tr(chinese, "音频延迟 (ms)，正值让声音晚一点", "Audio delay (ms). Positive values delay the sound."));
         int delay = renderer.AudioDelayMs;
         ImGui.SetNextItemWidth(-68f);
         if (ImGui.InputInt("##music-delay", ref delay, 1, 10) != 0)
-            renderer.AudioDelayMs = delay;
+            SetDelay(renderer, delay);
         ImGui.SameLine();
         if (ImGui.Button(Tr(chinese, "重置##music-delay", "Reset##music-delay"), default) != 0)
-            renderer.AudioDelayMs = 0;
+            SetDelay(renderer, 0);
+    }
+
+    private void SetDelay(LevelRenderer renderer, int milliseconds)
+    {
+        int previous = renderer.AudioDelayMs;
+        renderer.AudioDelayMs = milliseconds;
+        if (renderer.AudioDelayMs != previous)
+            DelayChanged?.Invoke(renderer.AudioDelayMs);
     }
 
     private static void DrawFlash(double position)
