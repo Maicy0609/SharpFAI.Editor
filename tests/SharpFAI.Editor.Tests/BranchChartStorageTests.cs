@@ -45,6 +45,8 @@ public sealed class BranchChartStorageTests
         {
             Assert.That(branch.Name, Is.EqualTo("existing"));
             Assert.That(branch.AnchorFloor, Is.EqualTo(2));
+            Assert.That(branch.StartMode, Is.EqualTo(BranchTrack.AnchorFirstHitMode),
+                "An imported standalone chart keeps its alignment by aligning its first hit to the anchor.");
             Assert.That(branch.Source["settings"]!["offset"]!.Value<int>(), Is.EqualTo(123));
             Assert.That(branch.Source["settings"]!["songFilename"]!.Value<string>(), Does.EndWith("assets/song.ogg"));
             Assert.That(branch.Source["actions"]![0]!["eventType"]!.Value<string>(), Is.EqualTo("MoveCamera"));

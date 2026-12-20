@@ -2,6 +2,7 @@ using System.Globalization;
 using ImGui4NET;
 using OpenTK.Mathematics;
 using SharpFAI.Editor.Chart;
+using SharpFAI.Editor.Chart.Branches;
 using SharpFAI.Editor.Inspector;
 using SharpFAI.Editor.Presentation;
 using SharpFAI.Editor.Timing;
@@ -295,7 +296,8 @@ internal sealed unsafe partial class EditorWindow
                     _branchPlayback is { IsLoading: false, LoadError: null, EditorTiming.EntryTimes: { Length: > 0 } entries } &&
                     ActiveBranch is { AnchorValid: true } track && (uint)track.AnchorFloor < (uint)times.Length)
                 {
-                    double offset = entries[0] - times[track.AnchorFloor];
+                    double offset = entries[0] - times[track.AnchorFloor] +
+                        BranchPlaybackTiming.AlignOffset(entries, track.FirstHitAligned);
                     DrawSpeedEnvelopeItem(branch, TimelineFloorTimes.InRange(entries, range.Start + offset, range.End + offset));
                 }
             }

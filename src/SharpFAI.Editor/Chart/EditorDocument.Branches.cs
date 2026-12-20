@@ -101,6 +101,13 @@ internal sealed partial class EditorDocument
         floor > 0 && floor <= LastFloor && FindBranch(id) is { } branch &&
         UpdateBranch(branch with { AnchorFloor = floor, AnchorValid = true });
 
+    internal bool SetBranchStartMode(string id, bool firstHitAligned) =>
+        FindBranch(id) is { } branch &&
+        UpdateBranch(branch with
+        {
+            StartMode = firstHitAligned ? BranchTrack.AnchorFirstHitMode : BranchTrack.AnchorRelativeMode,
+        });
+
     internal void SetBranchHitsoundVolume(string id, int volume, object group)
     {
         if (_branchWorkspace?.Branches.FindIndex(branch => branch.Id == id) is not int index || index < 0)

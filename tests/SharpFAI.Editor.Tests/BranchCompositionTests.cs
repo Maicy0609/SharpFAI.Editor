@@ -82,6 +82,69 @@ public sealed class BranchCompositionTests
         });
     }
 
+    [Test]
+    public void FirstHitAlignmentPlacesTheFirstBranchHitOnTheAnchor()
+    {
+        // A standalone chart at another BPM/offset/countdown, imported as a branch: its first hit
+        // must land on the anchor instead of one opening sweep (666.7 ms at 90 BPM) after it.
+        BranchCompositionSource branch = Branch("branch-a", 1, [0, 0]) with
+        {
+            StartMode = BranchStartMode.AnchorFirstHit,
+        };
+        branch.Source["settings"]!["bpm"] = 90;
+        branch.Source["settings"]!["offset"] = 83;
+        branch.Source["settings"]!["countdownTicks"] = 4;
+        branch.Source["settings"]!["separateCountdownTime"] = true;
+
+        BranchCompositionResult result = ChartComposer.Compose(MainChart(), [branch]);
+
+        var level = new Level(result.Chart.ToObject<Dictionary<string, object>>()!);
+        var timing = FloorTimingCalculator.Calculate(level);
+        Assert.Multiple(() =>
+        {
+            // The first hit coincides with the anchor and takes the 1 ms collision delay; the
+            // second keeps its 666.7 ms spacing from the first.
+            Assert.That(result.TimeAnchors.Keys.Order(), Is.EqualTo(new[] { .501, 1.166667 }).Within(.00002));
+            Assert.That(timing[result.BranchPlacements[branch.Id].FirstHitFloor].EntryTime,
+                Is.EqualTo(.501).Within(.00002));
+            Assert.That(result.MainFloorMap.Select(floor => timing[floor].EntryTime),
+                Is.EqualTo(new[] { 0d, .5, 1, 1.5, 2 }).Within(.00002));
+        });
+    }
+
+    [Test]
+    public void FirstHitAlignmentKeepsAnImportedChartOnTheSongGrid()
+    {
+        // Regression: main at 360 BPM/offset 166.333 and an imported branch at 90 BPM/offset 83
+        // both land floor 1 at 83 ms standalone. Pivot alignment delayed the branch by 665.3 ms.
+        JObject main = MainChart();
+        main["settings"]!["bpm"] = 360;
+        main["settings"]!["offset"] = 166.333;
+        main["settings"]!["countdownTicks"] = 4;
+        main["settings"]!["separateCountdownTime"] = true;
+        main["angleData"] = new JArray(90, 90, 90, 90, 90, 90);
+        BranchCompositionSource branch = Branch("piano", 1,
+            [0, 999, 315, 999, 270, 999, 225, 999, 0, 999]) with
+        {
+            StartMode = BranchStartMode.AnchorFirstHit,
+        };
+        branch.Source["settings"]!["bpm"] = 90;
+        branch.Source["settings"]!["offset"] = 83;
+        branch.Source["settings"]!["countdownTicks"] = 4;
+        branch.Source["settings"]!["separateCountdownTime"] = true;
+        ((JArray)branch.Source["actions"]!).Add(new JObject
+        {
+            ["floor"] = 8, ["eventType"] = "Pause", ["duration"] = 2,
+            ["countdownTicks"] = 0, ["angleCorrectionDir"] = "Backward",
+        });
+
+        BranchCompositionResult result = ChartComposer.Compose(main, [branch]);
+
+        Assert.That(result.TimeAnchors.Keys.Order().Take(4),
+            Is.EqualTo(new[] { .084, .250667, .417333, .584 }).Within(.00002),
+            "Branch hits stay on the song grid, each taking only the 1 ms collision delay.");
+    }
+
     [TestCase(BranchTimeMode.ByTime)]
     [TestCase(BranchTimeMode.ByFloor)]
     public void StartingPivotsDoNotAddInputsAndRemainingBranchHitsAreStillRequired(BranchTimeMode mode)

@@ -65,7 +65,11 @@ public static partial class ChartComposer
 
             Timeline original = ReadTimeline(source, $"branch '{branch.Name}'");
             double target = mainTime.Times[branch.AnchorFloor];
-            double shift = target - original.Times[0];
+            // AnchorFirstHit aligns the first playable floor instead of the starting pivot, so an
+            // imported standalone chart is not delayed by its opening sweep. A pivot-only branch
+            // has no first hit and keeps the pivot alignment.
+            int alignFloor = branch.StartMode == BranchStartMode.AnchorFirstHit && original.Times.Length > 1 ? 1 : 0;
+            double shift = target - original.Times[alignFloor];
             double[] shifted = original.Times.Select(time => time + shift).ToArray();
             int collisions = DelayCollisions(shifted, mainTime.Times, options.KeepBpm, branch);
             if (collisions > 0)

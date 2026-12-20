@@ -282,6 +282,7 @@ internal sealed unsafe partial class EditorWindow
             WidgetDraw.ItemTooltip(L.IsChinese ? "将当前分轨（含未保存的编辑）和引用素材导出为独立谱面副本。"
                 : "Export this branch, including unsaved edits and referenced assets, as a standalone chart copy.");
             WidgetDraw.TextDisabled($"Floor {activeBranch.AnchorFloor} · {activeBranch.FloorCount} tiles · {activeBranch.Merge.TimeMode}");
+            DrawBranchStartModeEditor(main, activeBranch);
             if (_showMultiTrackWindow)
                 WidgetDraw.TextDisabled(L.IsChinese
                     ? "请在“多轨成品”窗口中调整外观。"
@@ -388,6 +389,35 @@ internal sealed unsafe partial class EditorWindow
     private static string BranchRelativeToLabel(string? option) => option is null
         ? L.IsChinese ? "锚点偏移" : "Anchor offset"
         : L.Option(option, BranchRelativeToField);
+
+    private bool DrawBranchStartModeEditor(EditorDocument document, BranchTrack branch)
+    {
+        bool changed = false;
+        ImGui.TextUnformatted(L.IsChinese ? "对齐方式" : "Alignment");
+        ImGui.SetNextItemWidth(-1);
+        string current = branch.FirstHitAligned
+            ? L.IsChinese ? "首落点对齐锚点" : "First hit on anchor"
+            : L.IsChinese ? "起点对齐锚点" : "Pivot on anchor";
+        if (ImGui.BeginCombo("##branch-start-mode-" + branch.Id, current) != 0)
+        {
+            foreach (bool firstHit in new[] { false, true })
+            {
+                bool selected = firstHit == branch.FirstHitAligned;
+                string label = firstHit
+                    ? L.IsChinese ? "首落点对齐锚点" : "First hit on anchor"
+                    : L.IsChinese ? "起点对齐锚点" : "Pivot on anchor";
+                if (ImGui.Selectable(label + "###" + (firstHit ? "first-hit" : "pivot"),
+                        (byte)(selected ? 1 : 0), 0, default) != 0 && !selected)
+                    changed = document.SetBranchStartMode(branch.Id, firstHit);
+                if (selected) ImGui.SetItemDefaultFocus();
+            }
+            ImGui.EndCombo();
+        }
+        WidgetDraw.ItemTooltip(L.IsChinese
+            ? "导入的独立谱面选“首落点对齐锚点”，保持它单独打开时的对齐；新建分轨默认“起点对齐锚点”。"
+            : "Imported standalone charts use “First hit on anchor” to keep their original alignment; new branches default to “Pivot on anchor”.");
+        return changed;
+    }
 
     private void DrawBranchPresentationEditor(EditorDocument document, BranchTrack branch)
     {

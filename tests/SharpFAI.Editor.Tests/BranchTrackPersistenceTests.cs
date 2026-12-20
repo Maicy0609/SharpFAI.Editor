@@ -23,6 +23,47 @@ public sealed class BranchTrackPersistenceTests
     public void TearDown() => _directory.Delete(recursive: true);
 
     [Test]
+    public void StartModeSwitchIsUndoableAndSurvivesSaveAndReopen()
+    {
+        string path = Path.Combine(_directory.FullName, "level.adofai");
+        var document = EditorDocument.FromRoot(path, BranchCompositionTests.MainChart());
+        document.EnableBranchAuthoring();
+        BranchTrack branch = BranchTrack.Create("branch-a", "分轨 1", 1,
+            (JObject)document.SnapshotForPlayback().root) with
+        {
+            Source = new JObject
+            {
+                ["settings"] = new JObject
+                {
+                    ["bpm"] = 240, ["offset"] = 0, ["countdownTicks"] = 0,
+                    ["separateCountdownTime"] = false, ["version"] = 19,
+                },
+                ["angleData"] = new JArray(0, 0),
+                ["actions"] = new JArray(),
+                ["decorations"] = new JArray(),
+            },
+        };
+        document.AddBranch(branch);
+        Assert.That(document.Branches[0].FirstHitAligned, Is.False, "New branches keep pivot alignment.");
+
+        Assert.That(document.SetBranchStartMode("branch-a", firstHitAligned: true), Is.True);
+        Assert.That(document.Branches[0].StartMode, Is.EqualTo(BranchTrack.AnchorFirstHitMode));
+        document.Undo();
+        Assert.That(document.Branches[0].FirstHitAligned, Is.False);
+        document.Redo();
+        Assert.That(document.Branches[0].FirstHitAligned, Is.True);
+
+        document.Save(path);
+        var reopened = new EditorDocument(path);
+        Assert.That(reopened.Branches[0].StartMode, Is.EqualTo(BranchTrack.AnchorFirstHitMode));
+
+        JObject json = branch.ToJson();
+        json["startMode"] = "unknown-mode";
+        Assert.That(BranchTrack.TryParse(json, out _)!.StartMode, Is.EqualTo(BranchTrack.AnchorRelativeMode),
+            "Unknown persisted modes fall back to pivot alignment.");
+    }
+
+    [Test]
     public void MergedSaveCanBeReopenedAndEditedAsSourceBranches()
     {
         string path = Path.Combine(_directory.FullName, "level.adofai");

@@ -28,6 +28,15 @@ internal sealed record BranchTrack(
     JObject Source,
     int HitsoundVolume = 100)
 {
+    /// <summary>Persisted <see cref="StartMode"/> value: the starting pivot lands on the anchor.</summary>
+    public const string AnchorRelativeMode = nameof(BranchStartMode.AnchorRelative);
+
+    /// <summary>Persisted <see cref="StartMode"/> value: the first hit lands on the anchor.</summary>
+    public const string AnchorFirstHitMode = nameof(BranchStartMode.AnchorFirstHit);
+
+    /// <summary>True when the first branch hit, rather than the starting pivot, aligns to the anchor.</summary>
+    public bool FirstHitAligned => StartMode == AnchorFirstHitMode;
+
     public int FloorCount
     {
         get
@@ -43,7 +52,8 @@ internal sealed record BranchTrack(
     public BranchCompositionSource ToCompositionSource() =>
         new(Id, Name, AnchorFloor, AnchorValid, Source, Merge, HitsoundVolume,
             Presentation.X, Presentation.Y, Presentation.Scale, Presentation.Opacity, Presentation.Rotation,
-            Presentation.RelativeTo);
+            Presentation.RelativeTo,
+            FirstHitAligned ? BranchStartMode.AnchorFirstHit : BranchStartMode.AnchorRelative);
 
     public JObject ToJson() => new()
     {
@@ -88,7 +98,7 @@ internal sealed record BranchTrack(
             ["actions"] = new JArray(),
             ["decorations"] = new JArray(),
         };
-        return new(id, name, 1, anchorFloor, true, "#63a9ff", true, "AnchorRelative",
+        return new(id, name, 1, anchorFloor, true, "#63a9ff", true, AnchorRelativeMode,
             new(), new(), source);
     }
 
@@ -137,7 +147,7 @@ internal sealed record BranchTrack(
             json.Value<bool?>("anchorValid") ?? true,
             json.Value<string>("color") ?? "#63a9ff",
             json.Value<bool?>("visible") ?? true,
-            json.Value<string>("startMode") ?? "AnchorRelative",
+            json.Value<string>("startMode") == AnchorFirstHitMode ? AnchorFirstHitMode : AnchorRelativeMode,
             new(
                 presentation.Value<double?>("x") ?? 9,
                 presentation.Value<double?>("y") ?? -6.8,

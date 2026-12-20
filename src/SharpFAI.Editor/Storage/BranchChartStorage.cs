@@ -29,8 +29,10 @@ internal static class BranchChartStorage
         string targetDirectory = Path.GetDirectoryName(main.PlaybackPath)!;
         string prefix = Path.Combine("branch-assets", id);
         CopyAssets(root, sourceDirectory, targetDirectory, prefix);
+        // An imported chart was aligned as a standalone level, so its first hit belongs on the
+        // anchor; pivot alignment would delay it by the whole opening sweep.
         var branch = BranchTrack.Create(id, Path.GetFileNameWithoutExtension(path), anchorFloor, root)
-            with { Source = root };
+            with { Source = root, StartMode = BranchTrack.AnchorFirstHitMode };
         main.AddBranch(branch);
         return branch;
     }

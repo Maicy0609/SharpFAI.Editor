@@ -8,6 +8,14 @@ internal static class BranchPlaybackTiming
 
     public static double LocalTime(double mainTime, double anchorTime) => mainTime - anchorTime;
 
+    /// <summary>
+    /// How far before the anchor the branch timeline starts. Pivot alignment starts at the anchor;
+    /// first-hit alignment starts one opening sweep earlier so floor 1 lands on the anchor.
+    /// Callers subtract this from the anchor time and keep using the pivot-based formulas below.
+    /// </summary>
+    public static double AlignOffset(IReadOnlyList<double> branchEntries, bool firstHitAligned) =>
+        firstHitAligned && branchEntries.Count > 1 ? branchEntries[1] - branchEntries[0] : 0;
+
     public static double RendererTime(double branchOrigin, double localTime) =>
         branchOrigin + Math.Max(0, localTime);
 

@@ -139,6 +139,8 @@ internal sealed unsafe partial class EditorWindow
                         _multiTrackJumpBranch = branch.Id;
                     if (ImGui.Button(L.IsChinese ? "跳到入场" : "Jump to entry", default) != 0)
                         _multiTrackJumpBranch = branch.Id;
+                    if (DrawBranchStartModeEditor(document, branch))
+                        _multiTrackJumpBranch = branch.Id;
                     DrawBranchPresentationEditor(document, branch);
                     ImGui.Separator();
                 }

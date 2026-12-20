@@ -44,6 +44,7 @@ internal sealed unsafe partial class EditorWindow
     private double _branchLocalTime;
     private double[]? _branchLoadedMainEntries;
     private int _branchLoadedAnchor = -1;
+    private bool _branchLoadedFirstHitAligned;
     private int _branchFollowSeekRevision = -1;
     private bool _branchWasFollowingPlayback;
     private double _branchTailStart = double.NaN;
@@ -222,7 +223,8 @@ internal sealed unsafe partial class EditorWindow
 
         if ((_branchLoadedVersion != _branchEditor.ChangeVersion || _branchLoadedPlaybackRate != playbackRate ||
             _branchLoadedSkipAudio != renderer.SkipAudio ||
-            !ReferenceEquals(_branchLoadedMainEntries, mainEntries) || _branchLoadedAnchor != anchor) &&
+            !ReferenceEquals(_branchLoadedMainEntries, mainEntries) || _branchLoadedAnchor != anchor ||
+            _branchLoadedFirstHitAligned != (activeBranch?.FirstHitAligned ?? false)) &&
             !renderer.IsLoading)
         {
             if (_branchLoadedVersion != _branchEditor.ChangeVersion)
@@ -232,8 +234,11 @@ internal sealed unsafe partial class EditorWindow
             if (anchor >= 0 && !renderer.SkipAudio)
             {
                 double[] branchEntries = FloorTimingCalculator.Calculate(snapshot).Select(floor => floor.EntryTime).ToArray();
+                double coincidentAlignOffset = BranchPlaybackTiming.AlignOffset(branchEntries,
+                    activeBranch?.FirstHitAligned ?? false);
                 snapshot.root[LevelRenderer.PreviewDelayedHitsoundsKey] = new JArray(
-                    BranchPlaybackTiming.FindCoincidentHits(branchEntries, mainEntries!, mainEntries![anchor]));
+                    BranchPlaybackTiming.FindCoincidentHits(branchEntries, mainEntries!,
+                        mainEntries![anchor] - coincidentAlignOffset));
             }
             renderer.Load(snapshot, _branchEditor.PlaybackPath,
                 keepEditorScene: renderer.Level is not null);
@@ -242,6 +247,7 @@ internal sealed unsafe partial class EditorWindow
             _branchLoadedSkipAudio = renderer.SkipAudio;
             _branchLoadedMainEntries = mainEntries;
             _branchLoadedAnchor = anchor;
+            _branchLoadedFirstHitAligned = activeBranch?.FirstHitAligned ?? false;
             _branchSelectedFloor = -1;
             ResetBranchClock();
         }
@@ -271,7 +277,9 @@ internal sealed unsafe partial class EditorWindow
 
         if (_playback is not { } main || anchor < 0)
             return;
-        double local = BranchPlaybackTiming.LocalTime(main.PlayTime, mainEntries![anchor]);
+        double alignOffset = BranchPlaybackTiming.AlignOffset(
+            renderer.EditorTiming?.EntryTimes ?? [], activeBranch?.FirstHitAligned ?? false);
+        double local = BranchPlaybackTiming.LocalTime(main.PlayTime, mainEntries![anchor] - alignOffset);
         bool discontinuity = _branchFollowSeekRevision != main.PlaybackSeekRevision;
         bool crossedEntry = !discontinuity && _branchLocalTime < 0 && local >= 0;
         _branchLocalTime = local;
@@ -607,7 +615,9 @@ internal sealed unsafe partial class EditorWindow
         if ((uint)floor >= (uint)entries.Length)
             return false;
 
-        var (start, end) = BranchPlaybackTiming.SelectionWindow(mainEntries[track.AnchorFloor], entries, floor);
+        double alignOffset = BranchPlaybackTiming.AlignOffset(entries, track.FirstHitAligned);
+        var (start, end) = BranchPlaybackTiming.SelectionWindow(
+            mainEntries[track.AnchorFloor] - alignOffset, entries, floor);
         if (!double.IsFinite(start) || !double.IsFinite(end))
             return false;
         main.Pause();

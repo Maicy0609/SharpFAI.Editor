@@ -23,6 +23,25 @@ public sealed class BranchPlaybackTimingTests
     }
 
     [Test]
+    public void FirstHitAlignmentStartsOneOpeningSweepBeforeTheAnchor()
+    {
+        // Normalized branch entries: pivot at 0, first hit after a 666.7 ms opening sweep.
+        double[] branch = [0, 2.0 / 3, 1];
+        double alignOffset = BranchPlaybackTiming.AlignOffset(branch, firstHitAligned: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(alignOffset, Is.EqualTo(2.0 / 3).Within(1e-9));
+            Assert.That(BranchPlaybackTiming.AlignOffset(branch, firstHitAligned: false), Is.Zero);
+            Assert.That(BranchPlaybackTiming.AlignOffset([0], firstHitAligned: true), Is.Zero);
+            // Anchor at 83 ms: local time reaches the first hit exactly at the anchor.
+            Assert.That(BranchPlaybackTiming.LocalTime(.083, .083 - alignOffset),
+                Is.EqualTo(branch[1]).Within(1e-9));
+            Assert.That(BranchPlaybackTiming.FindCoincidentHits(branch, [0, .083, .75], .083 - alignOffset),
+                Is.EqualTo(new[] { 1 }));
+        });
+    }
+
+    [Test]
     public void LocalTimeIsMappedOntoTheBranchRenderersOwnCountdownOrigin()
     {
         Assert.Multiple(() =>
